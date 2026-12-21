@@ -153,11 +153,13 @@ impl App {
             return;
         }
         let (name, extensions) = format_info(self.output_format());
-        let path = rfd::FileDialog::new()
-            .set_parent(frame)
-            .set_file_name(format!("combined.{}", extensions[0]))
-            .add_filter(name, extensions)
-            .save_file();
+        let mut dialog = rfd::FileDialog::new().set_parent(frame).set_file_name(format!("combined.{}", extensions[0]));
+        // Without the filter the name still gets the extension, and the format
+        // follows it or the Output format setting.
+        if save_filters_work() {
+            dialog = dialog.add_filter(name, extensions);
+        }
+        let path = dialog.save_file();
         if let Some(path) = path {
             self.save_to(path);
         }
@@ -211,6 +213,19 @@ impl App {
         if modal.inner || modal.should_close() {
             self.notice = None;
         }
+    }
+}
+
+/// On macOS, rfd builds the Save dialog's file types with UTType, which only
+/// exists from macOS 11. Calling it on older systems would end the app.
+fn save_filters_work() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        objc2::runtime::AnyClass::get(c"UTType").is_some()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        true
     }
 }
 

@@ -10,7 +10,8 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$root"
 if [ "${UNIVERSAL:-}" = 1 ]; then
     cargo build --release --target aarch64-apple-darwin
-    cargo build --release --target x86_64-apple-darwin
+    # Intel Macs from macOS 10.13, as in Info.plist (Apple silicon starts at 11).
+    MACOSX_DEPLOYMENT_TARGET=10.13 cargo build --release --target x86_64-apple-darwin
     mkdir -p target/release
     lipo -create -output target/release/TBCombine \
         target/aarch64-apple-darwin/release/TBCombine \
@@ -18,6 +19,10 @@ if [ "${UNIVERSAL:-}" = 1 ]; then
 else
     cargo build --release
 fi
+
+# Before macOS 11 there is no UniformTypeIdentifiers: linked normally, the
+# app would not even start there (see build.rs).
+sh packaging/macos/check-links.sh target/release/TBCombine
 
 app=target/release/TBCombine.app
 rm -rf "$app"

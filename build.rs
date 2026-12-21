@@ -1,6 +1,13 @@
 fn main() {
     println!("cargo:rerun-if-changed=assets/icon.ico");
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+    let os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    if os == "macos" {
+        // The file dialogs (rfd) link UniformTypeIdentifiers, which only exists
+        // from macOS 11. Linked weakly, the app still starts on older systems;
+        // `ui::save_filters_work` keeps the Save dialog from using it there.
+        println!("cargo:rustc-link-arg=-Wl,-weak_framework,UniformTypeIdentifiers");
+    }
+    if os != "windows" {
         return;
     }
     let mut resource = winresource::WindowsResource::new();

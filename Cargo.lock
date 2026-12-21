@@ -3278,7 +3278,7 @@ dependencies = [
 
 [[package]]
 name = "tbcombine"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "cosmic-text",
  "eframe",
@@ -3287,6 +3287,7 @@ dependencies = [
  "epaint_default_fonts",
  "fast_image_resize",
  "image",
+ "objc2 0.6.5",
  "rfd",
  "tempfile",
  "winresource",

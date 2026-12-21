@@ -43,6 +43,11 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
       - name: Tests
         run: cargo test
+      # The tests built the program too. Before macOS 11 it must not need
+      # UniformTypeIdentifiers, or it does not start there.
+      - name: Starts on macOS before 11
+        if: runner.os == 'macOS'
+        run: sh packaging/macos/check-links.sh target/debug/TBCombine
 
   linux:
     name: Linux (Fedora)

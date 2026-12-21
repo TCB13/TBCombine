@@ -4,7 +4,7 @@ Read this instead of exploring. Open source files only for the part you're chang
 
 ## What this is
 
-TBCombine 1.0.0: a small desktop app that combines several images into one. Drop photos in, arrange them (Vertical, Horizontal, Grid), check the live preview, save as JPG, PNG, GIF, BMP, TIFF or WebP. Single Rust binary (egui window). Targets Windows (x64, ARM64), macOS, Linux.
+TBCombine 1.0.1: a small desktop app that combines several images into one. Drop photos in, arrange them (Vertical, Horizontal, Grid), check the live preview, save as JPG, PNG, GIF, BMP, TIFF or WebP. Single Rust binary (egui window). Targets Windows (x64, ARM64), macOS, Linux.
 
 ## Rules from the maintainer
 
@@ -15,7 +15,7 @@ TBCombine 1.0.0: a small desktop app that combines several images into one. Drop
 - Don't commit or push unless asked.
 - `demo-images/` and `old-app/` are local only (git-ignored). Never change them, and never make the build or tests depend on them.
 - The README and other docs describe the app on its own terms, without comparing it to other apps.
-- Release packages: `TBCombine-1-0-0-<platform>.zip`, dashes not dots (`Win-x64`, `Win-arm64`, `macOS`; Linux is `.tar.gz`, `Linux-x64`).
+- Release packages: `TBCombine-1-0-1-<platform>.zip`, dashes not dots (`Win-x64`, `Win-arm64`, `macOS`; Linux is `.tar.gz`, `Linux-x64`).
 - GitHub Actions: official `actions/*` steps and the tools preinstalled on the runners only (rustup, gh). No third-party actions. Same setup as LoFloccus, except: no `cargo fmt --check`, branch `main`, project at the repo root.
 
 ## Layout
@@ -133,6 +133,7 @@ Threads answer through one mpsc channel, read in `App::poll`. Worker panics beco
 - egui_kittest forces dark mode after `App::new`; the theme test sets `ThemePreference::System` again and simulates the OS with `harness.input_mut().system_theme`. Tests open the harness at `WINDOW_SIZE`, so lists are on screen to click.
 - Save's height is read from the previous frame (egui temp memory) to size the scroll area above it.
 - The preview's filler (which centers the result) is sized inside the scroll area from `ui.available_size()`. Sized from outside, it overflowed once a solid bar appeared, and the bar never went away.
+- macOS 10.14 (Mac Pro 5,1, HD 7950): 1.0.0 did not start (fixed in 1.0.1; the 1.0.0 draft release was never published), "Library not loaded: UniformTypeIdentifiers.framework" (macOS 11+). rfd 0.18 uses `UTType` for the Save dialog's file types (the Open dialog uses the old API). Fix: `build.rs` weak-links the framework (`-Wl,-weak_framework,UniformTypeIdentifiers`), and `ui::save_filters_work` leaves the Save dialog without a filter when the `UTType` class is missing (objc2 lookup). `packaging/macos/check-links.sh` fails if the framework is linked as required; `make-app.sh` and the macOS CI job run it. The Intel half of the release targets 10.13 (`MACOSX_DEPLOYMENT_TARGET`).
 - Icons: every size is rendered from the SVG. Transparent pixels take the nearest color, so scaling leaves no dark rim.
 
 ## Later: reducing memory use
@@ -153,7 +154,7 @@ Separately, saving needs 4 bytes per canvas pixel, plus 3 without transparency (
 ## Not verified / open
 
 - macOS and Linux: the code compiles and all tests pass in CI (first run 2026-12-21, commit `808d5b8`: Windows x64 17 min, Windows ARM64 10, macOS arm64 9, Fedora 10; the UI tests work on the GPU-less runners). The app itself has never been run on a Mac or a Linux desktop.
-- `release.yml` has not run yet (no tag, no manual run). Copied from LoFloccus, where it worked for its 1.4.0 tag. Not yet tried here: `package.sh` and `make-app.sh` (UNIVERSAL=1; the Intel half is cross-compiled and never run), and creating the draft release.
+- `release.yml` ran for the tag `1.0.0` (2026-12-21) and worked: every job passed (macOS universal 11.5 min, the slowest) and it created a draft release "TBCombine 1.0.0" with the four packages and `SHA256SUMS.txt`. Still untested: the packages on a real Mac (the Intel half of the universal app is cross-compiled and never run) and on a Linux desktop.
 - Releasing: set the version (Cargo.toml, Info.plist), push, then `git tag X.Y.Z && git push origin X.Y.Z` (just the number, no `v`; only such tags start the release). The tag must match both versions or the run stops. The release is a **draft** with `SHA256SUMS.txt`; publish it by hand. "Run workflow" on the Release page only builds (packages under the run's Artifacts, wrapped in a zip by GitHub).
 - Windows ARM64: built only by the `windows-11-arm` runner (CI and Release), never locally. Its runner image has an older Rust than `rust-version`, so every job installs current stable. Locally it would need `rustup target add aarch64-pc-windows-msvc` and the VS "MSVC ARM64 build tools".
 - Linux packages are built in a `fedora:latest` container, so they need a glibc as new as Fedora's.
