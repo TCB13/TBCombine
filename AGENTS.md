@@ -152,8 +152,8 @@ Separately, saving needs 4 bytes per canvas pixel, plus 3 without transparency (
 
 ## Not verified / open
 
-- macOS and Linux: the app and its packaging scripts have never been compiled or run there. CI (`ci.yml`) will compile and test them on GitHub once pushed; neither workflow has run yet.
-- `.github/workflows`: copied from LoFloccus, where both ran successfully (CI on all four platforms; Release for its 1.4.0 tag). Checked here only by parsing the YAML and the tag/version extraction; `sh -n` was not run (no shell on this PC). TBCombine-specific risks: the UI tests (egui_kittest + wgpu) on GPU-less runners (Fedora installs Mesa for this, as in LoFloccus), and the bigger build on `windows-11-arm`.
+- macOS and Linux: the code compiles and all tests pass in CI (first run 2026-12-21, commit `808d5b8`: Windows x64 17 min, Windows ARM64 10, macOS arm64 9, Fedora 10; the UI tests work on the GPU-less runners). The app itself has never been run on a Mac or a Linux desktop.
+- `release.yml` has not run yet (no tag, no manual run). Copied from LoFloccus, where it worked for its 1.4.0 tag. Not yet tried here: `package.sh` and `make-app.sh` (UNIVERSAL=1; the Intel half is cross-compiled and never run), and creating the draft release.
 - Releasing: set the version (Cargo.toml, Info.plist), push, then `git tag X.Y.Z && git push origin X.Y.Z` (just the number, no `v`; only such tags start the release). The tag must match both versions or the run stops. The release is a **draft** with `SHA256SUMS.txt`; publish it by hand. "Run workflow" on the Release page only builds (packages under the run's Artifacts, wrapped in a zip by GitHub).
 - Windows ARM64: built only by the `windows-11-arm` runner (CI and Release), never locally. Its runner image has an older Rust than `rust-version`, so every job installs current stable. Locally it would need `rustup target add aarch64-pc-windows-msvc` and the VS "MSVC ARM64 build tools".
 - Linux packages are built in a `fedora:latest` container, so they need a glibc as new as Fedora's.
