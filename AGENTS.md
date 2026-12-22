@@ -4,7 +4,7 @@ Read this instead of exploring. Open source files only for the part you're chang
 
 ## What this is
 
-TBCombine 1.0.1: a small desktop app that combines several images into one. Drop photos in, arrange them (Vertical, Horizontal, Grid), check the live preview, save as JPG, PNG, GIF, BMP, TIFF or WebP. Single Rust binary (egui window). Targets Windows (x64, ARM64), macOS, Linux.
+TBCombine 1.0.2: a small desktop app that combines several images into one. Drop photos in, arrange them (Vertical, Horizontal, Grid), check the live preview, save as JPG, PNG, GIF, BMP, TIFF or WebP. Single Rust binary (egui window). Targets Windows (x64, ARM64), macOS, Linux.
 
 ## Rules from the maintainer
 
@@ -13,9 +13,10 @@ TBCombine 1.0.1: a small desktop app that combines several images into one. Drop
 - Ask before installing anything (or say what to run). Approved so far: the Rust toolchain, crates.io downloads, and font files from their official GitHub repos (Inter).
 - Ask before launching the app or automating the GUI on their desktop. Don't close their running copy.
 - Don't commit or push unless asked.
+- Commit messages never mention the version change: no "and move to version 1.0.1", "Version 1.0.1 in Cargo.toml...", "bump to ..." or similar, in the title or the body. Describe what changed in the app; the tag records the version.
 - `demo-images/` and `old-app/` are local only (git-ignored). Never change them, and never make the build or tests depend on them.
 - The README and other docs describe the app on its own terms, without comparing it to other apps.
-- Release packages: `TBCombine-1-0-1-<platform>.zip`, dashes not dots (`Win-x64`, `Win-arm64`, `macOS`; Linux is `.tar.gz`, `Linux-x64`).
+- Release packages: `TBCombine-1-0-2-<platform>.zip`, dashes not dots (`Win-x64`, `Win-arm64`, `macOS`; Linux is `.tar.gz`, `Linux-x64`).
 - GitHub Actions: official `actions/*` steps and the tools preinstalled on the runners only (rustup, gh). No third-party actions. Same setup as LoFloccus, except: no `cargo fmt --check`, branch `main`, project at the repo root.
 
 ## Layout
@@ -134,6 +135,7 @@ Threads answer through one mpsc channel, read in `App::poll`. Worker panics beco
 - Save's height is read from the previous frame (egui temp memory) to size the scroll area above it.
 - The preview's filler (which centers the result) is sized inside the scroll area from `ui.available_size()`. Sized from outside, it overflowed once a solid bar appeared, and the bar never went away.
 - macOS 10.14 (Mac Pro 5,1, HD 7950): 1.0.0 did not start (fixed in 1.0.1; the 1.0.0 draft release was never published), "Library not loaded: UniformTypeIdentifiers.framework" (macOS 11+). rfd 0.18 uses `UTType` for the Save dialog's file types (the Open dialog uses the old API). Fix: `build.rs` weak-links the framework (`-Wl,-weak_framework,UniformTypeIdentifiers`), and `ui::save_filters_work` leaves the Save dialog without a filter when the `UTType` class is missing (objc2 lookup). `packaging/macos/check-links.sh` fails if the framework is linked as required; `make-app.sh` and the macOS CI job run it. The Intel half of the release targets 10.13 (`MACOSX_DEPLOYMENT_TARGET`).
+- macOS file dialogs must not block (1.0.1 aborted on Save when the tester picked a folder with Default Folder X). A blocking rfd dialog runs `runModal` inside winit's event handler; winit queues events that arrive meanwhile (`CFRunLoopPerformBlock`, default mode), and anything that runs the default mode during the modal (Default Folder X, drag tracking) runs them, so winit panics ("tried to handle event while another event is currently being handled") inside an Objective-C block and the app aborts. On macOS, `ui::FileDialog` is `rfd::AsyncFileDialog`: the panel is a sheet, the app keeps running, and `poll_dialog` acts on the answer in a later frame (`App::dialog`, woken by a repaint). Elsewhere it is the blocking `rfd::FileDialog`, whose answer is ready at once, through the same code.
 - Icons: every size is rendered from the SVG. Transparent pixels take the nearest color, so scaling leaves no dark rim.
 
 ## Later: reducing memory use

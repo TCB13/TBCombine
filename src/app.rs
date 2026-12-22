@@ -97,6 +97,8 @@ pub struct App {
     saving: Option<JoinHandle<()>>,
     status: String,
     pub(crate) notice: Option<Notice>,
+    /// The file dialog that is open, if any; on macOS it answers in a later frame.
+    pub(crate) dialog: Option<crate::ui::Dialog>,
 }
 
 impl App {
@@ -122,6 +124,7 @@ impl App {
             saving: None,
             status: String::new(),
             notice: None,
+            dialog: None,
         }
     }
 

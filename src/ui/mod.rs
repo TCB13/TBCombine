@@ -4,6 +4,12 @@ mod options;
 mod preview;
 mod thumbnails;
 
+use std::future::Future;
+use std::path::PathBuf;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::task::{self, Poll, Wake, Waker};
+
 use eframe::egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily};
 use eframe::egui::style::ScrollStyle;
 use eframe::egui::{self, Align2, Color32, FontData, FontFamily, FontId, Key, KeyboardShortcut, Modifiers};
@@ -24,6 +30,54 @@ const PREVIEW_TIPS: &str = if cfg!(target_os = "macos") {
 } else {
     "Ctrl+Scroll to Zoom and Drag to Pan"
 };
+
+// On macOS a blocking dialog runs a nested event loop inside winit's event
+// handler. If something runs the default run loop mode meanwhile (Default
+// Folder X does), an event winit postponed runs inside it and winit aborts the
+// app: "tried to handle event while another event is currently being handled".
+// So there the dialog is a sheet, and its answer comes in a later frame.
+// Elsewhere the dialog blocks and the answer is ready at once.
+#[cfg(target_os = "macos")]
+type FileDialog = rfd::AsyncFileDialog;
+#[cfg(not(target_os = "macos"))]
+type FileDialog = rfd::FileDialog;
+
+/// The paths chosen in a file dialog; none if it was cancelled.
+type Answer = Pin<Box<dyn Future<Output = Vec<PathBuf>>>>;
+
+/// An open file dialog, by what its answer is for.
+pub(crate) enum Dialog {
+    Add(Answer),
+    Save(Answer),
+}
+
+fn pick_files(dialog: FileDialog) -> Answer {
+    // Opens it now, not when first polled.
+    let chosen = dialog.pick_files();
+    #[cfg(target_os = "macos")]
+    let answer = async move { chosen.await.unwrap_or_default().into_iter().map(PathBuf::from).collect() };
+    #[cfg(not(target_os = "macos"))]
+    let answer = std::future::ready(chosen.unwrap_or_default());
+    Box::pin(answer)
+}
+
+fn save_file(dialog: FileDialog) -> Answer {
+    let chosen = dialog.save_file();
+    #[cfg(target_os = "macos")]
+    let answer = async move { chosen.await.map(PathBuf::from).into_iter().collect() };
+    #[cfg(not(target_os = "macos"))]
+    let answer = std::future::ready(chosen.into_iter().collect());
+    Box::pin(answer)
+}
+
+/// Draws a frame when a dialog answers, so the answer is acted on.
+struct Repaint(egui::Context);
+
+impl Wake for Repaint {
+    fn wake(self: Arc<Self>) {
+        self.0.request_repaint();
+    }
+}
 
 /// Sets the font, and makes the window follow the system's light or dark mode.
 pub(crate) fn install(ctx: &egui::Context) {
@@ -55,6 +109,7 @@ impl eframe::App for App {
         // This `Ui` took its style before the theme could change.
         ui.set_style(ctx.global_style());
         self.poll();
+        self.poll_dialog(&ctx);
         self.handle_input(&ctx, frame);
 
         let layout = self.layout();
@@ -107,7 +162,7 @@ impl App {
             return;
         }
         if ctx.input_mut(|i| i.consume_shortcut(&SAVE)) {
-            self.ask_and_save(frame);
+            self.ask_and_save(ctx, frame);
         }
         if !ctx.text_edit_focused() && ctx.input(|i| i.key_pressed(Key::Delete)) {
             self.remove_selected();
@@ -121,12 +176,11 @@ impl App {
         ui.add_space(6.0);
         options::heading(ui, "Images");
         ui.horizontal(|ui| {
-            if ui.add(button("Add").accent(Accent::Blue)).on_hover_text("Choose images to add").clicked() {
-                let picked = rfd::FileDialog::new()
-                    .set_parent(frame)
-                    .add_filter("Images", &IMAGE_EXTENSIONS)
-                    .pick_files();
-                self.add_files(picked.unwrap_or_default());
+            if ui.add(button("Add").accent(Accent::Blue)).on_hover_text("Choose images to add").clicked()
+                && self.dialog.is_none()
+            {
+                let dialog = FileDialog::new().set_parent(frame).add_filter("Images", &IMAGE_EXTENSIONS);
+                self.open_dialog(ui.ctx(), Dialog::Add(pick_files(dialog)));
             }
             if ui.add(button("Remove").outline().enabled(self.selected.is_some())).clicked() {
                 self.remove_selected();
@@ -143,25 +197,45 @@ impl App {
         let save = ui.add(Button::new("Save / Export").accent(Accent::Blue).full_width().enabled(enabled));
         let height = save.rect.height();
         if save.on_hover_text(ui.ctx().format_shortcut(&SAVE)).clicked() {
-            self.ask_and_save(frame);
+            self.ask_and_save(ui.ctx(), frame);
         }
         height
     }
 
-    fn ask_and_save(&mut self, frame: &eframe::Frame) {
-        if self.entries.is_empty() || self.is_saving() {
+    fn ask_and_save(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
+        if self.entries.is_empty() || self.is_saving() || self.dialog.is_some() {
             return;
         }
         let (name, extensions) = format_info(self.output_format());
-        let mut dialog = rfd::FileDialog::new().set_parent(frame).set_file_name(format!("combined.{}", extensions[0]));
+        let mut dialog = FileDialog::new().set_parent(frame).set_file_name(format!("combined.{}", extensions[0]));
         // Without the filter the name still gets the extension, and the format
         // follows it or the Output format setting.
         if save_filters_work() {
             dialog = dialog.add_filter(name, extensions);
         }
-        let path = dialog.save_file();
-        if let Some(path) = path {
-            self.save_to(path);
+        self.open_dialog(ctx, Dialog::Save(save_file(dialog)));
+    }
+
+    /// Keeps the dialog until it answers. Outside macOS it already has.
+    fn open_dialog(&mut self, ctx: &egui::Context, dialog: Dialog) {
+        self.dialog = Some(dialog);
+        self.poll_dialog(ctx);
+    }
+
+    /// Acts on the open dialog's answer, once there is one.
+    fn poll_dialog(&mut self, ctx: &egui::Context) {
+        let Some(Dialog::Add(answer) | Dialog::Save(answer)) = &mut self.dialog else { return };
+        let waker = Waker::from(Arc::new(Repaint(ctx.clone())));
+        let Poll::Ready(paths) = answer.as_mut().poll(&mut task::Context::from_waker(&waker)) else { return };
+        match self.dialog.take() {
+            Some(Dialog::Add(_)) => self.add_files(paths),
+            Some(Dialog::Save(_)) => {
+                // Saved with the images and options of the moment the dialog answers.
+                if let Some(path) = paths.into_iter().next() {
+                    self.save_to(path);
+                }
+            }
+            None => {}
         }
     }
 
