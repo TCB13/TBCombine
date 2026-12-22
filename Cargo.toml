@@ -1,6 +1,6 @@
 [package]
 name = "tbcombine"
-version = "1.0.2"
+version = "1.0.3"
 edition = "2024"
 rust-version = "1.95"
 authors = ["TCB13"]
@@ -21,6 +21,8 @@ epaint_default_fonts = "0.38.1"
 fast_image_resize = "6.2.0"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "gif", "bmp", "tiff", "webp"] }
 rfd = "0.18.0"
+# Update check and install. The TLS library is chosen per system below.
+self_update = { version = "1.4.0", default-features = false, features = ["archive-tar", "archive-zip", "checksums", "compression-tar-gz", "compression-zip-deflate", "github", "ureq"] }
 tempfile = "3.27.0"
 
 # Image code is very slow without optimization, even during development.
@@ -34,8 +36,22 @@ opt-level = 3
 # Only to ask whether UTType exists (macOS 11 and later); the same version rfd uses.
 objc2 = "0.6"
 
+[target.'cfg(windows)'.dependencies]
+# The system's own TLS, so no C crypto library has to be built (Windows ARM64).
+self_update = { version = "1.4.0", default-features = false, features = ["native-tls"] }
+
+[target.'cfg(not(windows))'.dependencies]
+# rustls with its own root certificates. macOS's TLS would need 10.14
+# (SecTrustEvaluateWithError), and Linux would need OpenSSL.
+self_update = { version = "1.4.0", default-features = false, features = ["rustls"] }
+
 [dev-dependencies]
 egui_kittest = { version = "0.38", features = ["eframe", "wgpu"] }
+# The update tests build release packages.
+flate2 = "1"
+sha2 = "0.11"
+tar = "0.4"
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [build-dependencies]
 winresource = "0.1.34"

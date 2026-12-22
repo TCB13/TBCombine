@@ -16,6 +16,8 @@ It is a native app written in Rust, with no web technologies. It is designed for
 
 On Linux, unpack the `.tar.gz` and run `sh install.sh` inside it to install TBCombine, with its menu entry and icons, for your user.
 
+**Updates:** each time it starts, TBCombine asks GitHub whether a newer version has been published. If there is one, it offers to install it, and an **Update Now** button stays at the bottom right of the window. The update is downloaded, checked against the published checksums and installed while you keep working; the new version is used the next time you open TBCombine. Versions up to 1.0.2 do not have this, so the first update after them has to be downloaded by hand.
+
 ## Features
 
 **Arrange images in three ways**
@@ -80,7 +82,7 @@ Settings are not kept: the app starts with the default options every time.
 2. Run `cargo build --release` in the project folder
 3. The program is `target/release/TBCombine` (`TBCombine.exe` on Windows)
 
-To package it (the version in the zip names uses dashes, as in `TBCombine-1-0-2-Win-x64.zip`):
+To package it (the version in the zip names uses dashes, as in `TBCombine-1-0-3-Win-x64.zip`):
 
 - **Windows**: `powershell -ExecutionPolicy Bypass -File packaging\windows\package.ps1` makes `target\release\TBCombine-<version>-Win-x64.zip`. Add `-Arch arm64` for ARM, or `-Arch all` for both. ARM needs `rustup target add aarch64-pc-windows-msvc` and the "MSVC ARM64 build tools" from the Visual Studio Installer
 - **macOS**: `sh packaging/macos/make-app.sh` makes `target/release/TBCombine.app` and `target/release/TBCombine-<version>-macOS.zip`. With `UNIVERSAL=1` it makes one app for Apple silicon and Intel Macs (needs `rustup target add aarch64-apple-darwin x86_64-apple-darwin`)
@@ -88,7 +90,7 @@ To package it (the version in the zip names uses dashes, as in `TBCombine-1-0-2-
 
 Every push and pull request is checked on Windows, macOS and Linux by GitHub Actions (`.github/workflows/ci.yml`). To publish a release, set the version in `Cargo.toml` and `packaging/macos/Info.plist`, push, then push a tag with the same number (`git tag 1.0.0 && git push origin 1.0.0`). The Release workflow builds every package and creates a draft release with them and a `SHA256SUMS.txt`, ready to check and publish.
 
-To run the tests: `cargo test`
+To run the tests: `cargo test`. The update tests use a stand-in for GitHub on this computer; `cargo test --test update -- --ignored` also installs the published release over a temporary file (needs the internet).
 
 All icons are generated from `assets/icon.svg`. To regenerate them: `cargo run --release --manifest-path tools/icons/Cargo.toml`
 

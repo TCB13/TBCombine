@@ -4,7 +4,7 @@ Read this instead of exploring. Open source files only for the part you're chang
 
 ## What this is
 
-TBCombine 1.0.2: a small desktop app that combines several images into one. Drop photos in, arrange them (Vertical, Horizontal, Grid), check the live preview, save as JPG, PNG, GIF, BMP, TIFF or WebP. Single Rust binary (egui window). Targets Windows (x64, ARM64), macOS, Linux.
+TBCombine 1.0.3: a small desktop app that combines several images into one. Drop photos in, arrange them (Vertical, Horizontal, Grid), check the live preview, save as JPG, PNG, GIF, BMP, TIFF or WebP. Looks for a newer release at every start and installs it on request. Single Rust binary (egui window). Targets Windows (x64, ARM64), macOS, Linux.
 
 ## Rules from the maintainer
 
@@ -16,7 +16,7 @@ TBCombine 1.0.2: a small desktop app that combines several images into one. Drop
 - Commit messages never mention the version change: no "and move to version 1.0.1", "Version 1.0.1 in Cargo.toml...", "bump to ..." or similar, in the title or the body. Describe what changed in the app; the tag records the version.
 - `demo-images/` and `old-app/` are local only (git-ignored). Never change them, and never make the build or tests depend on them.
 - The README and other docs describe the app on its own terms, without comparing it to other apps.
-- Release packages: `TBCombine-1-0-2-<platform>.zip`, dashes not dots (`Win-x64`, `Win-arm64`, `macOS`; Linux is `.tar.gz`, `Linux-x64`).
+- Release packages: `TBCombine-1-0-3-<platform>.zip`, dashes not dots (`Win-x64`, `Win-arm64`, `macOS`; Linux is `.tar.gz`, `Linux-x64`).
 - GitHub Actions: official `actions/*` steps and the tools preinstalled on the runners only (rustup, gh). No third-party actions. Same setup as LoFloccus, except: no `cargo fmt --check`, branch `main`, project at the repo root.
 
 ## Layout
@@ -27,20 +27,23 @@ AGENTS.md  README.md  LICENSE (GPL v3)  .gitignore
 Cargo.toml                version lives here (also packaging/macos/Info.plist, by hand)
 .cargo/config.toml        static C runtime on Windows, so the .exe stands alone
 build.rs                  Windows icon, version and copyright details
-src/main.rs               window title ("TBCombine - v" + Cargo.toml version), icon, centered
+src/main.rs               window title ("TBCombine - v" + Cargo.toml version), icon, centered; starts the update check
+src/lib.rs                modules, VERSION
 src/app.rs                state, background threads, messages; no drawing
 src/model.rs              Options with defaults; uses_*() say which options apply
 src/layout.rs             sizes and positions only; no pixels, no UI
 src/render.rs             draws a Layout into an RGBA image (full size or preview)
 src/caption.rs            file names below photos, in any script
 src/io.rs                 FORMATS, load, save, most_common_format
-src/ui/mod.rs             theme and font, window frame, buttons, save dialog, status bar, shortcuts
+src/update.rs             check GitHub for a newer release and install it (self_update)
+src/ui/mod.rs             theme and font, window frame, buttons, file dialogs, status bar, update offer, shortcuts
 src/ui/options.rs         side panel sections (elegance cards)
 src/ui/preview.rs         zoom, drag to pan, transparency checkerboard
 src/ui/thumbnails.rs      strip at the top, drag to reorder
 tests/layout.rs           canvas sizes and positions
 tests/render_io.rs        pixels, formats, failures
 tests/ui.rs               drives the real interface off screen (egui_kittest)
+tests/update.rs           check and install against a fake GitHub on loopback, all three layouts; the offer in the interface
 examples/combine_demo.rs  writes sample results from demo-images, to check by eye
 screenshots/              README picture (TBCombine-1-0-0.png, linked by relative path)
 assets/                   icon.svg is the source; the rest is generated
@@ -51,12 +54,13 @@ packaging/linux/package.sh      .tar.gz: program, install.sh, desktop file, icon
 packaging/linux/install.sh      per-user install; finds the program next to itself (archive) or in target/release
 ```
 
-Stack: eframe/egui 0.38 (wgpu), egui-elegance 0.22 (library name `elegance`), image 0.25, fast_image_resize 6, cosmic-text 0.19 (captions), rfd 0.18 (dialogs), tempfile. Build: winresource.
+Stack: eframe/egui 0.38 (wgpu), egui-elegance 0.22 (library name `elegance`), image 0.25, fast_image_resize 6, cosmic-text 0.19 (captions), rfd 0.18 (dialogs), tempfile, self_update 1.4 (ureq; native-tls on Windows, rustls on macOS and Linux). Build: winresource. Update tests: flate2, sha2, tar, zip.
 
 ## Commands
 
 ```
-cargo test                                   # no windows opened
+cargo test                                   # no windows opened, loopback only
+cargo test --test update -- --ignored        # installs the published release over a temp file (internet)
 cargo clippy --all-targets -- -D warnings    # keep clean
 cargo build --release                        # target/release/TBCombine(.exe)
 cargo run --release --manifest-path tools/icons/Cargo.toml      # regenerate icons
@@ -113,7 +117,7 @@ Threads answer through one mpsc channel, read in `App::poll`. Worker panics beco
 - Font: Inter Regular (SIL OFL 1.1, static `extras/ttf/Inter-Regular.ttf` from the `rsms/inter` v4.1 release, unmodified, same file as LoFloccus), `ctx.add_font` at `FontPriority::Highest`; egui's fonts stay behind it for what Inter lacks. No bold face: headings differ by size and color. Captions in saved images are separate (cosmic-text, `caption.rs`).
 - Elegance widgets: Button (Add is blue, Remove/Clear all/Reset outlined, Save blue full width), SegmentedControl (mode), Select (lists), Checkbox, Slider (resize ratio), ColorPicker (swatch only, no alpha), Card (sections). Elegance has no number box or radio button: `DragValue` and `radio_value` stay stock egui in the theme's colors, as does the zoom slider (it must be logarithmic; its track is recolored or it vanishes in dark mode).
 - Cards shrink the theme's rows (`ROW_HEIGHT` 22, button padding 3, item spacing 4, own heading) so the panel fits a 1080p screen (window 1535x982, centered on the primary monitor with eframe's `NativeOptions::centered`). Side panel 422 wide; lists and the ratio slider are `FIELD_WIDTH` 220, so "Maintain the original size" isn't cut. Save / Export keeps `SAVE_GAP` (10) below it; the grid rows (spacing 5) gave that room back.
-- Status bar: slim on purpose (about 25 px). It uses egui's default `interact_size.y` and `button_padding` and the Small text style instead of the theme's larger sizes; no custom widgets.
+- Status bar: slim on purpose (about 25 px). It uses egui's default `interact_size.y` and `button_padding` and the Small text style instead of the theme's larger sizes; no custom widgets. The update button at its right end is egui's own button in elegance's blue (`palette.accent_fill(Accent::Blue)`, white text): elegance's smallest button is 2.8 px taller and made the bar grow, pushing Save up (`tests/update.rs` checks Save does not move).
 - Sections, in order: Images, General Options, Margins and background, Fit and alignment, Output file, then Save / Export. Save always stays visible; the options above it scroll, with a solid scroll bar.
 - Options that don't apply are disabled, not hidden. Units (px, %) are beside the input boxes, not inside.
 - "Reset settings" restores every option, including output format and JPG quality; photos and zoom stay.
@@ -121,6 +125,15 @@ Threads answer through one mpsc channel, read in `App::poll`. Worker panics beco
 - Settings are never kept between sessions.
 - The hand cursor and drag to pan appear only when the result is larger than the preview area. The preview's scroll bars are solid like the side panel's: shown whenever the result overflows, never in Fit.
 - Shortcuts: Ctrl/Cmd+S, Delete, Ctrl/Cmd+scroll.
+
+**Updates** (`update.rs`, `app.rs`, `ui/mod.rs`; same engine as LoFloccus). Maintainer's choices: always checks at every start (no setting, unlike LoFloccus's checkbox); when a newer release is found, a message ("Update available", **Update Now** / **Later**) and an **Update Now** button at the right of the status bar while it is available; no desktop notifications; **never restarts** (images and settings live only in memory): the new version is used the next time TBCombine opens; no release signing.
+
+- The check asks GitHub's `/releases/latest` (no drafts or pre-releases), once per start: `main.rs` calls `App::check_for_updates`, so tests make their App without it. Failures are silent.
+- The message is shown once, after any other notice is dismissed (never on top of one). It is an egui modal, not a system message box: on macOS a blocking box would be the same kind of nested modal that aborted Save (see Traps).
+- Install, on a thread while the app keeps working: exact version found, download checked against `SHA256SUMS.txt`, program (macOS: whole `.app`) replaced; then a notice says it will be used next time and the button goes away. A place that cannot be written, or a Mac program outside an `.app`, gets a notice and the download page in the browser. Other failures: a notice, and the button offers it again.
+- **It depends on the release:** tags are the bare version, asset names are those of the packaging scripts, `SHA256SUMS.txt` is attached, and the program sits at `TBCombine.exe` / `TBCombine.app` / `TBCombine-<version>-Linux-<arch>/TBCombine` inside. Changing any of these strands installed copies. Linux arm64 has no package, so an update offered there fails with a notice.
+- Releases up to 1.0.2 have no updater; the first one with it has to be downloaded by hand.
+- TLS: native-tls (schannel) on Windows, so ARM64 builds no C crypto library; rustls (aws-lc, built with `cc`; bundled webpki root certificates) on macOS and Linux. macOS's native-tls would raise the minimum to 10.14 (see Traps); the maintainer chose to keep 10.13.
 
 ## Traps already hit
 
@@ -136,6 +149,9 @@ Threads answer through one mpsc channel, read in `App::poll`. Worker panics beco
 - The preview's filler (which centers the result) is sized inside the scroll area from `ui.available_size()`. Sized from outside, it overflowed once a solid bar appeared, and the bar never went away.
 - macOS 10.14 (Mac Pro 5,1, HD 7950): 1.0.0 did not start (fixed in 1.0.1; the 1.0.0 draft release was never published), "Library not loaded: UniformTypeIdentifiers.framework" (macOS 11+). rfd 0.18 uses `UTType` for the Save dialog's file types (the Open dialog uses the old API). Fix: `build.rs` weak-links the framework (`-Wl,-weak_framework,UniformTypeIdentifiers`), and `ui::save_filters_work` leaves the Save dialog without a filter when the `UTType` class is missing (objc2 lookup). `packaging/macos/check-links.sh` fails if the framework is linked as required; `make-app.sh` and the macOS CI job run it. The Intel half of the release targets 10.13 (`MACOSX_DEPLOYMENT_TARGET`).
 - macOS file dialogs must not block (1.0.1 aborted on Save when the tester picked a folder with Default Folder X). A blocking rfd dialog runs `runModal` inside winit's event handler; winit queues events that arrive meanwhile (`CFRunLoopPerformBlock`, default mode), and anything that runs the default mode during the modal (Default Folder X, drag tracking) runs them, so winit panics ("tried to handle event while another event is currently being handled") inside an Objective-C block and the app aborts. On macOS, `ui::FileDialog` is `rfd::AsyncFileDialog`: the panel is a sheet, the app keeps running, and `poll_dialog` acts on the answer in a later frame (`App::dialog`, woken by a repaint). Elsewhere it is the blocking `rfd::FileDialog`, whose answer is ready at once, through the same code.
+- native-tls on macOS (security-framework 3.7) always calls `SecTrustEvaluateWithError`, which exists from macOS 10.14. Rust links it as required, so on 10.13 the app would not start at all ("Symbol not found"), like 1.0.0 on 10.14. Hence rustls on macOS. Anything new that links Apple APIs can do this; check its minimum before adding it.
+- `self_update`'s `Update::is_update_available` reads the whole release list, pre-releases included; `check` calls `get_latest_release` instead.
+- `self_update`'s `rustls` feature builds aws-lc (C), so Windows uses native-tls instead.
 - Icons: every size is rendered from the SVG. Transparent pixels take the nearest color, so scaling leaves no dark rim.
 
 ## Later: reducing memory use
@@ -162,6 +178,7 @@ Separately, saving needs 4 bytes per canvas pixel, plus 3 without transparency (
 - Linux packages are built in a `fedora:latest` container, so they need a glibc as new as Fedora's.
 - Dropping files may not work on Linux under Wayland; Add is the fallback.
 - Not tested automatically: dropping from Explorer, and the Add and Save dialogs.
+- Updating: the check, download and install were run against the real 1.0.2 release on Windows x64 (into a temp file, `--ignored` test, 2026-12-22). The fake-GitHub tests cover all three package layouts on Windows, and run on each CI platform. Not seen in the running app on any OS: the message, the button, an install over the real program. The Intel half of the Mac app builds aws-lc cross-compiled, only in the release workflow.
 - Embedded color profiles are ignored and not written, so wide-gamut photos may look different. 16-bit images are reduced to 8 bits.
 - Japanese names can mix two font weights on a non-Japanese Windows. Arabic and Hebrew names run right to left, so the extension appears on the left.
 - The exe is unsigned (SmartScreen warning).

@@ -14,6 +14,7 @@ use crate::io;
 use crate::layout::{self, Layout, Size};
 use crate::model::Options;
 use crate::render::{Background, Source, render_preview};
+use crate::update::{self, InstallError, Updater};
 
 /// Size of the window when it opens: just high enough for the whole side panel.
 pub const WINDOW_SIZE: [f32; 2] = [1535.0, 982.0];
@@ -66,10 +67,23 @@ struct PreviewImage {
     canvas: Size,
 }
 
+/// Where updating stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum UpdateState {
+    /// Nothing newer found (yet), or it is installed already.
+    None,
+    /// The version of a newer release.
+    Available(String),
+    Installing(String),
+}
+
 enum Message {
     Loaded(Vec<(PathBuf, Result<Loaded, String>)>),
     Preview(Result<PreviewImage, String>),
     Saved(PathBuf, Result<(), String>),
+    /// The version of a newer release, if there is one.
+    UpdateChecked(Option<String>),
+    UpdateInstalled(String, Result<(), InstallError>),
 }
 
 pub struct App {
@@ -99,6 +113,12 @@ pub struct App {
     pub(crate) notice: Option<Notice>,
     /// The file dialog that is open, if any; on macOS it answers in a later frame.
     pub(crate) dialog: Option<crate::ui::Dialog>,
+
+    /// Set by `check_for_updates`, which the program calls at every start.
+    updater: Option<Updater>,
+    pub(crate) update: UpdateState,
+    /// The message offering the newer release is still to be answered.
+    pub(crate) offering_update: bool,
 }
 
 impl App {
@@ -125,6 +145,61 @@ impl App {
             status: String::new(),
             notice: None,
             dialog: None,
+            updater: None,
+            update: UpdateState::None,
+            offering_update: false,
+        }
+    }
+
+    /// Looks for a newer release in the background. If there is one, a message
+    /// offers it, and a button in the status bar keeps offering it. Failures
+    /// are silent: being offline is no reason to bother anyone.
+    pub fn check_for_updates(&mut self, updater: Updater) {
+        let checker = updater.clone();
+        self.updater = Some(updater);
+        self.spawn(move || {
+            let found = match catch_unwind(AssertUnwindSafe(|| checker.check())) {
+                Ok(Ok(found)) => found,
+                Ok(Err(error)) => {
+                    eprintln!("Could not check for updates: {error}");
+                    None
+                }
+                Err(_) => None,
+            };
+            Message::UpdateChecked(found)
+        });
+    }
+
+    /// Downloads and installs the newer release in the background. Nothing
+    /// restarts: the new version is used the next time TBCombine opens.
+    pub(crate) fn start_update(&mut self) {
+        let (Some(updater), UpdateState::Available(version)) = (&self.updater, &self.update) else { return };
+        let (updater, version) = (updater.clone(), version.clone());
+        self.update = UpdateState::Installing(version.clone());
+        self.spawn(move || {
+            let result = catch_unwind(AssertUnwindSafe(|| updater.install(&version)))
+                .unwrap_or_else(|_| Err(InstallError::Failed("unexpected internal error".into())));
+            Message::UpdateInstalled(version, result)
+        });
+    }
+
+    fn update_installed(&mut self, version: String, result: Result<(), InstallError>) {
+        match result {
+            Ok(()) => {
+                self.update = UpdateState::None;
+                let line = format!("TBCombine {version} is installed. It will be used the next time you open TBCombine.");
+                self.notice = Some(Notice { title: "Update installed", lines: vec![line] });
+            }
+            Err(error) => {
+                let mut lines = vec![error.to_string()];
+                if matches!(error, InstallError::CannotReplace(_)) {
+                    update::open_download_page();
+                    lines.push("The download page is now open in your browser.".into());
+                }
+                // Offered again, to try once more.
+                self.update = UpdateState::Available(version);
+                self.notice = Some(Notice { title: "Not updated", lines });
+            }
         }
     }
 
@@ -330,6 +405,13 @@ impl App {
                         }
                     }
                 }
+                Message::UpdateChecked(found) => {
+                    if let Some(version) = found {
+                        self.update = UpdateState::Available(version);
+                        self.offering_update = true;
+                    }
+                }
+                Message::UpdateInstalled(version, result) => self.update_installed(version, result),
             }
         }
     }

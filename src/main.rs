@@ -2,6 +2,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use eframe::egui::{IconData, ViewportBuilder};
+use tbcombine::app::App;
+use tbcombine::update::{self, Updater};
 
 /// Generated from `assets/icon.svg` by `tools/icons`. macOS shows the window
 /// icon in the Dock, where icons keep a margin.
@@ -24,7 +26,19 @@ fn main() -> eframe::Result {
         centered: true,
         ..Default::default()
     };
-    eframe::run_native("TBCombine", options, Box::new(|cc| Ok(Box::new(tbcombine::app::App::new(&cc.egui_ctx)))))
+    eframe::run_native(
+        "TBCombine",
+        options,
+        Box::new(|cc| {
+            let mut app = App::new(&cc.egui_ctx);
+            // At every start. (Tests make their App without this.)
+            match update::running_program() {
+                Ok(program) => app.check_for_updates(Updater::new(program)),
+                Err(error) => eprintln!("Could not check for updates: {error}"),
+            }
+            Ok(Box::new(app))
+        }),
+    )
 }
 
 fn icon() -> IconData {

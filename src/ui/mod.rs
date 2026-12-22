@@ -15,7 +15,8 @@ use eframe::egui::style::ScrollStyle;
 use eframe::egui::{self, Align2, Color32, FontData, FontFamily, FontId, Key, KeyboardShortcut, Modifiers};
 use elegance::{Accent, Button, Theme};
 
-use crate::app::App;
+use crate::VERSION;
+use crate::app::{App, UpdateState};
 use crate::io::format_info;
 
 const SAVE: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::S);
@@ -146,6 +147,7 @@ impl eframe::App for App {
         egui::CentralPanel::default().show(ui, |ui| self.preview_area(ui));
 
         self.show_notice(&ctx);
+        self.offer_update(&ctx);
         show_drop_hint(&ctx);
     }
 
@@ -266,9 +268,59 @@ impl App {
             ui.toggle_value(&mut self.fit, "Fit").on_hover_text("Show the whole result");
             ui.weak(PREVIEW_TIPS);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                self.update_button(ui);
                 ui.add(egui::Label::new(self.status()).truncate());
             });
         });
+    }
+
+    /// At the right end of the status bar while a newer release is available.
+    fn update_button(&mut self, ui: &mut egui::Ui) {
+        let (text, ready, version) = match &self.update {
+            UpdateState::Available(version) => ("Update Now", true, version),
+            UpdateState::Installing(version) => ("Updating...", false, version),
+            UpdateState::None => return,
+        };
+        let hint = format!("Install TBCombine {version}. It will be used the next time you open TBCombine.");
+        // egui's own button, as high as the bar's other controls (elegance's
+        // smallest would make the bar taller), in elegance's blue.
+        let blue = Theme::current(ui.ctx()).palette.accent_fill(Accent::Blue);
+        let button = egui::Button::new(egui::RichText::new(text).color(Color32::WHITE)).fill(blue);
+        if ui.add_enabled(ready, button).on_hover_text(hint).clicked() {
+            self.start_update();
+        }
+    }
+
+    /// Once, when the check at startup finds a newer release. After any
+    /// other message, so they are not shown on top of each other.
+    fn offer_update(&mut self, ctx: &egui::Context) {
+        if !self.offering_update || self.notice.is_some() {
+            return;
+        }
+        let UpdateState::Available(version) = &self.update else {
+            self.offering_update = false;
+            return;
+        };
+        let modal = egui::Modal::new(egui::Id::unique("update offer")).show(ctx, |ui| {
+            ui.set_max_width(460.0);
+            ui.heading("Update available");
+            ui.label(format!("TBCombine {version} is available. You have {VERSION}."));
+            ui.label("It is installed in the background and used the next time you open TBCombine.");
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                let install = ui.add(Button::new("Update Now").accent(Accent::Blue).min_width(80.0)).clicked();
+                let later = ui.add(Button::new("Later").outline().min_width(80.0)).clicked();
+                (install, later)
+            })
+            .inner
+        });
+        let (install, later) = modal.inner;
+        if install || later || modal.should_close() {
+            self.offering_update = false;
+        }
+        if install {
+            self.start_update();
+        }
     }
 
     fn show_notice(&mut self, ctx: &egui::Context) {
