@@ -9,7 +9,9 @@ use std::thread::{self, JoinHandle};
 
 use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions};
 use image::{ImageFormat, RgbaImage, imageops};
+use rust_i18n::t;
 
+use crate::error::Error;
 use crate::io;
 use crate::layout::{self, Layout, Size};
 use crate::model::Options;
@@ -56,8 +58,14 @@ type Clipboard = Arc<dyn Fn(RgbaImage) -> Result<(), String> + Send + Sync>;
 
 /// A message shown until the user dismisses it.
 pub(crate) struct Notice {
-    pub title: &'static str,
+    pub title: String,
     pub lines: Vec<String>,
+}
+
+impl Notice {
+    fn new(title: impl Into<String>, lines: Vec<String>) -> Self {
+        Self { title: title.into(), lines }
+    }
 }
 
 struct Loaded {
@@ -187,7 +195,7 @@ impl App {
         self.update = UpdateState::Installing(version.clone());
         self.spawn(move || {
             let result = catch_unwind(AssertUnwindSafe(|| updater.install(&version)))
-                .unwrap_or_else(|_| Err(InstallError::Failed("unexpected internal error".into())));
+                .unwrap_or_else(|_| Err(InstallError::Failed(t!("unexpected internal error").into())));
             Message::UpdateInstalled(version, result)
         });
     }
@@ -196,18 +204,21 @@ impl App {
         match result {
             Ok(()) => {
                 self.update = UpdateState::None;
-                let line = format!("TBCombine {version} is installed. It will be used the next time you open TBCombine.");
-                self.notice = Some(Notice { title: "Update installed", lines: vec![line] });
+                let line = t!(
+                    "TBCombine %{version} is installed. It will be used the next time you open TBCombine.",
+                    version = version
+                );
+                self.notice = Some(Notice::new(t!("Update installed"), vec![line.into()]));
             }
             Err(error) => {
                 let mut lines = vec![error.to_string()];
                 if matches!(error, InstallError::CannotReplace(_)) {
                     update::open_download_page();
-                    lines.push("The download page is now open in your browser.".into());
+                    lines.push(t!("The download page is now open in your browser.").into());
                 }
                 // Offered again, to try once more.
                 self.update = UpdateState::Available(version);
-                self.notice = Some(Notice { title: "Not updated", lines });
+                self.notice = Some(Notice::new(t!("Not updated"), lines));
             }
         }
     }
@@ -262,11 +273,11 @@ impl App {
 
     pub fn status(&self) -> String {
         if self.saving.is_some() {
-            "Saving...".into()
+            t!("Saving...").into()
         } else if self.copying {
-            "Copying...".into()
+            t!("Copying...").into()
         } else if self.loading > 0 {
-            format!("Loading {} image(s)...", self.loading)
+            t!("Loading %{count} image(s)...", count = self.loading).into()
         } else {
             self.status.clone()
         }
@@ -355,10 +366,8 @@ impl App {
             let path = PathBuf::from(name);
             // The save dialog asked about the name without the extension.
             if path.exists() {
-                self.notice = Some(Notice {
-                    title: "Not saved",
-                    lines: vec![format!("{} already exists. Choose another name.", path.display())],
-                });
+                let line = t!("%{path} already exists. Choose another name.", path = path.display());
+                self.notice = Some(Notice::new(t!("Not saved"), vec![line.into()]));
                 return;
             }
             path
@@ -427,7 +436,7 @@ impl App {
                         Ok(image) => self.preview = Some(self.upload(image)),
                         Err(e) => {
                             self.preview = None;
-                            self.status = format!("Preview failed: {e}");
+                            self.status = t!("Preview failed: %{error}", error = e).into();
                         }
                     }
                 }
@@ -435,21 +444,24 @@ impl App {
                     self.saving = None;
                     match result {
                         Ok(()) => {
-                            let gif = io::output_format(&path) == Some(ImageFormat::Gif);
-                            let note = if gif { " (reduced to 256 colors)" } else { "" };
-                            self.status = format!("Saved {}{note}", file_name(&path));
+                            let name = file_name(&path);
+                            self.status = if io::output_format(&path) == Some(ImageFormat::Gif) {
+                                t!("Saved %{name} (reduced to 256 colors)", name = name).into()
+                            } else {
+                                t!("Saved %{name}", name = name).into()
+                            };
                         }
                         Err(e) => {
                             let lines = vec![path.display().to_string(), e];
-                            self.notice = Some(Notice { title: "Could not save", lines });
+                            self.notice = Some(Notice::new(t!("Could not save"), lines));
                         }
                     }
                 }
                 Message::Copied(result) => {
                     self.copying = false;
                     match result {
-                        Ok((w, h)) => self.status = format!("Copied the {w} x {h} image to the clipboard"),
-                        Err(e) => self.notice = Some(Notice { title: "Could not copy", lines: vec![e] }),
+                        Ok((w, h)) => self.status = t!("Copied the %{w} x %{h} image to the clipboard", w = w, h = h).into(),
+                        Err(e) => self.notice = Some(Notice::new(t!("Could not copy"), vec![e])),
                     }
                 }
                 Message::UpdateChecked(found) => {
@@ -478,7 +490,7 @@ impl App {
         self.images_changed();
         if !failed.is_empty() {
             // Keep earlier failures if another batch finished first.
-            let notice = self.notice.get_or_insert(Notice { title: "Some files were not added", lines: Vec::new() });
+            let notice = self.notice.get_or_insert_with(|| Notice::new(t!("Some files were not added"), Vec::new()));
             notice.lines.append(&mut failed);
         }
     }
@@ -514,7 +526,7 @@ impl App {
 
 /// Turns a panic into an error, so the app never waits for a lost result.
 fn guarded<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
-    catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|_| Err("unexpected internal error".into()))
+    catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|_| Err(t!("unexpected internal error").into()))
 }
 
 /// Runs on a background thread, so a large image does not stop the window
@@ -545,7 +557,7 @@ fn load_all(paths: &[PathBuf]) -> Vec<Result<Loaded, String>> {
     });
     results
         .into_iter()
-        .map(|slot| slot.into_inner().ok().flatten().unwrap_or_else(|| Err("could not be loaded".into())))
+        .map(|slot| slot.into_inner().ok().flatten().unwrap_or_else(|| Err(t!("could not be loaded").into())))
         .collect()
 }
 
@@ -567,7 +579,7 @@ fn make_preview(
     let background =
         if options.keep_png_transparency { Background::Transparent } else { Background::Color };
     let sizes: Vec<_> = sources.iter().map(|s| s.pixels.dimensions()).collect();
-    let canvas = layout::compute(&sizes, options).ok_or("no images")?.canvas;
+    let canvas = layout::compute(&sizes, options).ok_or_else(|| Error::NoImages.to_string())?.canvas;
     let image = render_preview(sources, options, background, scale).map_err(|e| e.to_string())?;
 
     let side = tile_side as u32;

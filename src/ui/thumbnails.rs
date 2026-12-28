@@ -1,6 +1,7 @@
 //! The strip of added images at the top.
 
 use eframe::egui::{self, Color32, DragAndDrop, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2};
+use rust_i18n::t;
 
 use crate::app::App;
 
@@ -15,7 +16,8 @@ impl App {
     pub(super) fn thumbnail_strip(&mut self, ui: &mut Ui) {
         ui.set_min_height(CELL + 14.0);
         if self.entries.is_empty() {
-            ui.centered_and_justified(|ui| ui.label("Drop images here (JPG, PNG, GIF, BMP, TIFF, WebP)"));
+            let formats = "JPG, PNG, GIF, BMP, TIFF, WebP";
+            ui.centered_and_justified(|ui| ui.label(t!("Drop images here (%{formats})", formats = formats)));
             return;
         }
         ui.add_space(4.0);
@@ -56,7 +58,7 @@ impl App {
                     response.dnd_set_drag_payload(Dragged(index));
                     cells.push(rect);
                     let (w, h) = entry.source.pixels.dimensions();
-                    response.on_hover_text(format!("{name}\n{w} x {h}\nDrag to reorder"));
+                    response.on_hover_text(format!("{name}\n{w} x {h}\n{}", t!("Drag to reorder")));
                 }
                 moved = landing_place(ui, strip, &cells);
             });
@@ -77,7 +79,7 @@ fn remove_button(ui: &mut Ui, cell: Rect, index: usize, name: &str) -> egui::Res
     let center = pos2(cell.right() - REMOVE_RADIUS - 3.0, cell.top() + REMOVE_RADIUS + 3.0);
     let rect = Rect::from_center_size(center, Vec2::splat(2.0 * REMOVE_RADIUS));
     let response = ui.interact(rect, ui.scope_id().with(("remove", index)), Sense::click());
-    let label = format!("Remove {name}");
+    let label = t!("Remove %{name}", name = name);
     response.widget_info(|| WidgetInfo::labeled(egui::accesskit::Role::Button, true, &label));
 
     let palette = elegance::Theme::current(ui.ctx()).palette;

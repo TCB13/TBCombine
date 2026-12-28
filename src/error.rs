@@ -1,5 +1,7 @@
 use std::{fmt, io};
 
+use rust_i18n::t;
+
 #[derive(Debug)]
 pub enum Error {
     NoImages,
@@ -16,17 +18,17 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NoImages => write!(f, "There are no images to combine"),
+            Self::NoImages => f.write_str(&t!("There are no images to combine")),
             Self::CanvasTooLarge { w, h } => {
-                write!(f, "The combined image ({w} x {h}) is too large; lower the resize ratio")
+                f.write_str(&t!("The combined image (%{w} x %{h}) is too large; lower the resize ratio", w = w, h = h))
             }
             Self::FormatLimit { format, max } => {
-                write!(f, "{format} images cannot be larger than {max} pixels per side")
+                f.write_str(&t!("%{format} images cannot be larger than %{max} pixels per side", format = format, max = max))
             }
             Self::UnsupportedFormat => {
-                write!(f, "Unsupported file type; use PNG, JPG, BMP, TIFF or GIF")
+                f.write_str(&t!("Unsupported file type; use %{formats}", formats = "JPG, PNG, GIF, BMP, TIFF, WebP"))
             }
-            Self::Resize(e) => write!(f, "Could not resize an image: {e}"),
+            Self::Resize(e) => f.write_str(&t!("Could not resize an image: %{error}", error = e)),
             Self::Image(e) => e.fmt(f),
             Self::Io(e) => e.fmt(f),
         }

@@ -5,6 +5,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use rust_i18n::t;
 use self_update::backends::github::{Update, UpdateBuilder};
 
 use crate::VERSION;
@@ -68,10 +69,11 @@ pub enum InstallError {
 impl fmt::Display for InstallError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::CannotReplace(path) => {
-                write!(f, "TBCombine cannot replace itself at {}. Please download the new version by hand.", path.display())
-            }
-            Self::Failed(reason) => write!(f, "Could not install the update: {reason}"),
+            Self::CannotReplace(path) => f.write_str(&t!(
+                "TBCombine cannot replace itself at %{path}. Please download the new version by hand.",
+                path = path.display()
+            )),
+            Self::Failed(reason) => f.write_str(&t!("Could not install the update: %{reason}", reason = reason)),
         }
     }
 }

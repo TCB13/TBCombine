@@ -13,6 +13,8 @@ const ICON: &[u8] = include_bytes!("../assets/icon-macos.png");
 const ICON: &[u8] = include_bytes!("../assets/icon-256.png");
 
 fn main() -> eframe::Result {
+    // Tests keep English.
+    tbcombine::language::use_system_language();
     let options = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
             // The version comes from Cargo.toml.

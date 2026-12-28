@@ -4,6 +4,7 @@ use eframe::egui::{self, Color32, CursorIcon, Mesh, Painter, Rect, Sense, Stroke
 
 use eframe::egui::scroll_area::ScrollSource;
 use eframe::egui::style::ScrollStyle;
+use rust_i18n::t;
 
 use crate::app::App;
 
@@ -14,9 +15,9 @@ const CHECKER_SQUARE: f32 = 8.0;
 impl App {
     pub(super) fn preview_area(&mut self, ui: &mut Ui) {
         let Some(layout) = self.layout() else {
-            ui.centered_and_justified(|ui| {
-                ui.label("The combined image appears here.\nDrop images anywhere in this window, or click Add.")
-            });
+            let first = t!("The combined image appears here.");
+            let second = t!("Drop images anywhere in this window, or click Add.");
+            ui.centered_and_justified(|ui| ui.label(format!("{first}\n{second}")));
             return;
         };
         let per_point = ui.ctx().pixels_per_point();

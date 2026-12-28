@@ -1,5 +1,8 @@
 fn main() {
     println!("cargo:rerun-if-changed=assets/icon.ico");
+    // The translations are built into the program (rust_i18n::i18n! in lib.rs),
+    // which doesn't notice by itself when they change.
+    println!("cargo:rerun-if-changed=locales");
     let os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     if os == "macos" {
         // The file dialogs (rfd) link UniformTypeIdentifiers, which only exists

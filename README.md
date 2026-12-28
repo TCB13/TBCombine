@@ -46,6 +46,7 @@ On Linux, unpack the `.tar.gz` and run `sh install.sh` inside it to install TBCo
 - Photos taken with a rotated camera are turned upright automatically
 - Your original files are never changed, unless you choose to save over one of them
 - Light and dark appearance, following your system's setting
+- In English, Portuguese, Spanish, French, Italian, German and Greek, following your system's language
 
 ## Formats
 

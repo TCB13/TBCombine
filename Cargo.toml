@@ -23,8 +23,11 @@ epaint_default_fonts = "0.38.1"
 fast_image_resize = "6.2.0"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "gif", "bmp", "tiff", "webp"] }
 rfd = "0.18.0"
+# Interface languages (locales/), chosen from the system's preferred languages.
+rust-i18n = "4.2.4"
 # Update check and install. The TLS library is chosen per system below.
 self_update = { version = "1.4.0", default-features = false, features = ["archive-tar", "archive-zip", "checksums", "compression-tar-gz", "compression-zip-deflate", "github", "ureq"] }
+sys-locale = "0.3.2"
 tempfile = "3.27.0"
 
 # Image code is very slow without optimization, even during development.

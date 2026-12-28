@@ -14,6 +14,7 @@ use eframe::egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily};
 use eframe::egui::style::ScrollStyle;
 use eframe::egui::{self, Align2, Color32, FontData, FontFamily, FontId, Key, KeyboardShortcut, Modifiers};
 use elegance::{Accent, Button, Theme};
+use rust_i18n::t;
 
 use crate::VERSION;
 use crate::app::{App, UpdateState};
@@ -26,11 +27,15 @@ const SIDE_PANEL_WIDTH: f32 = 422.0;
 const SAVE_GAP: f32 = 10.0;
 /// Inter, under the SIL Open Font Licence (`assets/fonts/Inter-OFL.txt`).
 const INTER: &[u8] = include_bytes!("../../assets/fonts/Inter-Regular.ttf");
-const PREVIEW_TIPS: &str = if cfg!(target_os = "macos") {
-    "Cmd+Scroll to Zoom and Drag to Pan"
-} else {
-    "Ctrl+Scroll to Zoom and Drag to Pan"
-};
+
+fn preview_tips() -> std::borrow::Cow<'static, str> {
+    // Translated whole: the key is named differently in some languages.
+    if cfg!(target_os = "macos") {
+        t!("Cmd+Scroll to Zoom and Drag to Pan")
+    } else {
+        t!("Ctrl+Scroll to Zoom and Drag to Pan")
+    }
+}
 
 // On macOS a blocking dialog runs a nested event loop inside winit's event
 // handler. If something runs the default run loop mode meanwhile (Default
@@ -173,43 +178,49 @@ impl App {
 
     fn buttons(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
         let any = !self.image_names().is_empty();
-        let width = (ui.available_width() - 2.0 * ui.spacing().item_spacing.x) / 3.0;
-        let button = |text| Button::new(text).min_width(width);
+        let names = [t!("Add"), t!("Remove"), t!("Clear all")];
+        let [add, remove, clear] = share_row(ui, &names);
+        let [add_name, remove_name, clear_name] = names;
         ui.add_space(6.0);
-        options::heading(ui, "Images");
+        options::heading(ui, &t!("Images"));
         ui.horizontal(|ui| {
-            if ui.add(button("Add").accent(Accent::Blue)).on_hover_text("Choose images to add").clicked()
-                && self.dialog.is_none()
-            {
-                let dialog = FileDialog::new().set_parent(frame).add_filter("Images", &IMAGE_EXTENSIONS);
+            let button = Button::new(add_name).min_width(add).accent(Accent::Blue);
+            if ui.add(button).on_hover_text(t!("Choose images to add")).clicked() && self.dialog.is_none() {
+                let dialog = FileDialog::new().set_parent(frame).add_filter(t!("Images"), &IMAGE_EXTENSIONS);
                 self.open_dialog(ui.ctx(), Dialog::Add(pick_files(dialog)));
             }
-            if ui.add(button("Remove").outline().enabled(self.selected.is_some())).clicked() {
+            if ui.add(Button::new(remove_name).min_width(remove).outline().enabled(self.selected.is_some())).clicked() {
                 self.remove_selected();
             }
-            if ui.add(button("Clear all").outline().enabled(any)).clicked() {
+            if ui.add(Button::new(clear_name).min_width(clear).outline().enabled(any)).clicked() {
                 self.clear();
             }
         });
     }
 
-    /// Save / Export and Copy to Clipboard, side by side. Returns their height.
+    /// Save / Export and Copy to Clipboard, side by side, or one above the
+    /// other when their names are too long for that. Returns their height.
     fn save_button(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) -> f32 {
         let enabled = !self.entries.is_empty() && !self.is_saving() && !self.is_copying();
-        let width = (ui.available_width() - ui.spacing().item_spacing.x) / 2.0;
-        ui.horizontal(|ui| {
-            let save = ui.add(Button::new("Save / Export").accent(Accent::Blue).min_width(width).enabled(enabled));
+        let (save_name, copy_name) = (t!("Save / Export"), t!("Copy to Clipboard"));
+        let half = (ui.available_width() - ui.spacing().item_spacing.x) / 2.0;
+        // Elegance buttons grow with their text, and a row wider than the panel
+        // would push the whole panel out of the window.
+        let side_by_side = button_width(ui, &save_name) <= half && button_width(ui, &copy_name) <= half;
+        let width = if side_by_side { half } else { ui.available_width() };
+        let buttons = |ui: &mut egui::Ui| {
+            let save = ui.add(Button::new(save_name).accent(Accent::Blue).min_width(width).enabled(enabled));
             if save.on_hover_text(ui.ctx().format_shortcut(&SAVE)).clicked() {
                 self.ask_and_save(ui.ctx(), frame);
             }
-            let copy = ui.add(Button::new("Copy to Clipboard").outline().min_width(width).enabled(enabled));
-            if copy.on_hover_text("Copy the combined image, at full size").clicked() {
+            let copy = ui.add(Button::new(copy_name).outline().min_width(width).enabled(enabled));
+            if copy.on_hover_text(t!("Copy the combined image, at full size")).clicked() {
                 self.copy_to_clipboard();
             }
-        })
-        .response
-        .rect
-        .height()
+        };
+        // Not `with_layout`: its row would be as high as all the room left.
+        let row = if side_by_side { ui.horizontal(buttons) } else { ui.vertical(buttons) };
+        row.response.rect.height()
     }
 
     fn ask_and_save(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
@@ -258,7 +269,7 @@ impl App {
         spacing.button_padding = stock.button_padding;
         ui.style_mut().override_text_style = Some(egui::TextStyle::Small);
         ui.horizontal(|ui| {
-            let label = ui.label("Zoom");
+            let label = ui.label(t!("Zoom"));
             // Rounded first, so the slider reports only changes made by the user.
             let mut percent = (self.zoom * 100.0).round().clamp(1.0, 400.0);
             let slider = egui::Slider::new(&mut percent, 1.0..=400.0).logarithmic(true).max_decimals(0).suffix("%");
@@ -273,8 +284,8 @@ impl App {
                 self.zoom = percent / 100.0;
                 self.fit = false;
             }
-            ui.toggle_value(&mut self.fit, "Fit").on_hover_text("Show the whole result");
-            ui.weak(PREVIEW_TIPS);
+            ui.toggle_value(&mut self.fit, t!("Fit")).on_hover_text(t!("Show the whole result"));
+            ui.weak(preview_tips());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 self.update_button(ui);
                 ui.add(egui::Label::new(self.status()).truncate());
@@ -285,11 +296,11 @@ impl App {
     /// At the right end of the status bar while a newer release is available.
     fn update_button(&mut self, ui: &mut egui::Ui) {
         let (text, ready, version) = match &self.update {
-            UpdateState::Available(version) => ("Update Now", true, version),
-            UpdateState::Installing(version) => ("Updating...", false, version),
+            UpdateState::Available(version) => (t!("Update Now"), true, version),
+            UpdateState::Installing(version) => (t!("Updating..."), false, version),
             UpdateState::None => return,
         };
-        let hint = format!("Install TBCombine {version}. It will be used the next time you open TBCombine.");
+        let hint = t!("Install TBCombine %{version}. It will be used the next time you open TBCombine.", version = version);
         // egui's own button, as high as the bar's other controls (elegance's
         // smallest would make the bar taller), in elegance's blue.
         let blue = Theme::current(ui.ctx()).palette.accent_fill(Accent::Blue);
@@ -311,13 +322,13 @@ impl App {
         };
         let modal = egui::Modal::new(egui::Id::unique("update offer")).show(ctx, |ui| {
             ui.set_max_width(460.0);
-            ui.heading("Update available");
-            ui.label(format!("TBCombine {version} is available. You have {VERSION}."));
-            ui.label("It is installed in the background and used the next time you open TBCombine.");
+            ui.heading(t!("Update available"));
+            ui.label(t!("TBCombine %{version} is available. You have %{current}.", version = version, current = VERSION));
+            ui.label(t!("It is installed in the background and used the next time you open TBCombine."));
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                let install = ui.add(Button::new("Update Now").accent(Accent::Blue).min_width(80.0)).clicked();
-                let later = ui.add(Button::new("Later").outline().min_width(80.0)).clicked();
+                let install = ui.add(Button::new(t!("Update Now")).accent(Accent::Blue).min_width(80.0)).clicked();
+                let later = ui.add(Button::new(t!("Later")).outline().min_width(80.0)).clicked();
                 (install, later)
             })
             .inner
@@ -335,17 +346,52 @@ impl App {
         let Some(notice) = &self.notice else { return };
         let modal = egui::Modal::new(egui::Id::unique("notice")).show(ctx, |ui| {
             ui.set_max_width(460.0);
-            ui.heading(notice.title);
+            ui.heading(notice.title.as_str());
             egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
                 for line in &notice.lines {
                     ui.label(line);
                 }
             });
             ui.add_space(8.0);
-            ui.add(Button::new("OK").accent(Accent::Blue).min_width(80.0)).clicked()
+            ui.add(Button::new(t!("OK")).accent(Accent::Blue).min_width(80.0)).clicked()
         });
         if modal.inner || modal.should_close() {
             self.notice = None;
+        }
+    }
+}
+
+/// How wide an elegance button with this name is, measured as elegance does.
+fn button_width(ui: &egui::Ui, name: &str) -> f32 {
+    let theme = Theme::current(ui.ctx());
+    let size = elegance::ButtonSize::Medium;
+    let font = FontId::proportional(size.font_size(&theme));
+    let text = ui.painter().layout_no_wrap(name.to_owned(), font, Color32::PLACEHOLDER);
+    text.size().x + 2.0 * size.padding(&theme).x
+}
+
+/// Widths for a row of buttons that fills the available width: equal, unless
+/// a name needs more, which the others give up while they can.
+fn share_row<S: AsRef<str>, const N: usize>(ui: &egui::Ui, names: &[S; N]) -> [f32; N] {
+    let needs = names.each_ref().map(|name| button_width(ui, name.as_ref()));
+    let mut room = ui.available_width() - (N.saturating_sub(1)) as f32 * ui.spacing().item_spacing.x;
+    let (mut widths, mut fixed) = ([0.0; N], [false; N]);
+    loop {
+        let share = room / fixed.iter().filter(|fixed| !**fixed).count().max(1) as f32;
+        let mut changed = false;
+        for ((width, fixed), need) in widths.iter_mut().zip(&mut fixed).zip(needs) {
+            if !*fixed && need > share {
+                (*width, *fixed, changed) = (need, true, true);
+                room -= need;
+            }
+        }
+        if !changed {
+            for (width, fixed) in widths.iter_mut().zip(fixed) {
+                if !fixed {
+                    *width = share;
+                }
+            }
+            return widths;
         }
     }
 }
@@ -371,5 +417,6 @@ fn show_drop_hint(ctx: &egui::Context) {
     let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("drop hint")));
     let area = ctx.content_rect();
     painter.rect_filled(area, 0.0, Color32::from_black_alpha(170));
-    painter.text(area.center(), Align2::CENTER_CENTER, "Drop images to add them", FontId::proportional(26.0), Color32::WHITE);
+    let text = t!("Drop images to add them");
+    painter.text(area.center(), Align2::CENTER_CENTER, text, FontId::proportional(26.0), Color32::WHITE);
 }
