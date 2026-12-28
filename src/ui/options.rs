@@ -254,6 +254,9 @@ fn combo<T: PartialEq + Copy>(
     // Owned: the list's labels live as long as its borrow of `value`.
     let choices = choices.into_iter().map(|(choice, label)| (choice, label.into_owned()));
     let list = Select::new(name, value).options(choices).width(field_width(ui)).enabled(enabled);
-    ui.add(list).labelled_by(label.id);
+    ui.scope(|ui| {
+        super::steady_select(ui);
+        ui.add(list).labelled_by(label.id);
+    });
     ui.end_row();
 }

@@ -154,6 +154,7 @@ Threads answer through one mpsc channel, read in `App::poll`. Worker panics beco
 - The bundled caption font is light, and asking the system for light fonts gives poor matches (a Japanese font lacking Chinese characters, clipped Hindi). Names it doesn't fully cover are laid out again at regular weight.
 - The first caption takes about a second, while installed fonts are listed.
 - Lists, number fields, sliders and color pickers need `labelled_by`, for accessibility and for the tests. Elegance's Select without `.label()` has no name of its own.
+- An open (or pressed) elegance Select has a 1.5 px border instead of 1, and egui 0.38 takes the border's width back from the padding in whole pixels (2), so every list was 1 px shorter while open and the rows below it jumped. `ui::steady_select` raises the minimum height to the closed height; call it before adding a new Select. `tests/ui.rs` checks that lists keep their size when opened.
 - The root `Ui` copies its style before the app code runs, so after installing a theme `ui()` calls `ui.set_style(ctx.global_style())`; without it a mode change shows one stale frame.
 - egui_kittest forces dark mode after `App::new`; the theme test sets `ThemePreference::System` again and simulates the OS with `harness.input_mut().system_theme`. Tests open the harness at `WINDOW_SIZE`, so lists are on screen to click.
 - Save's height is read from the previous frame (egui temp memory) to size the scroll area above it.

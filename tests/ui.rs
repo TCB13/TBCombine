@@ -432,6 +432,30 @@ fn follows_the_system_light_or_dark_mode_while_it_runs() {
     }
 }
 
+/// Clicks the list showing `value`, and checks that opening it moves nothing.
+fn open_list_in_place(harness: &mut Harness<'_, App>, value: &str, below: Option<&str>) {
+    let closed = harness.get_by_value(value).rect();
+    let under = below.map(|label| harness.get_by_label(label).rect());
+    harness.get_by_value(value).click();
+    settle(harness);
+    assert_eq!(harness.get_by_value(value).rect(), closed, "the list \"{value}\" changed size");
+    if let (Some(label), Some(under)) = (below, under) {
+        assert_eq!(harness.get_by_label(label).rect(), under, "\"{label}\" moved");
+    }
+    harness.key_press(Key::Escape);
+    settle(harness);
+}
+
+#[test]
+fn lists_keep_their_size_when_opened() {
+    let mut harness = open();
+    settle(&mut harness);
+    open_list_in_place(&mut harness, "Set to first photo size", Some("Reference"));
+    open_list_in_place(&mut harness, "Automatic (PNG)", Some("Keep PNG transparency"));
+    click(&mut harness, "Settings");
+    open_list_in_place(&mut harness, "English", Some("Updates"));
+}
+
 #[test]
 fn the_settings_switch_between_light_and_dark() {
     let mut harness = open();

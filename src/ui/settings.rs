@@ -147,7 +147,11 @@ fn language_choice(ui: &mut Ui) {
     let label = ui.label(t!("Language"));
     let mut code = language::current();
     let list = Select::new("language", &mut code).options(LANGUAGES).width(FIELD_WIDTH);
-    if ui.add(list).labelled_by(label.id).changed() {
+    let changed = ui.scope(|ui| {
+        super::steady_select(ui);
+        ui.add(list).labelled_by(label.id).changed()
+    });
+    if changed.inner {
         language::set(code);
     }
     ui.end_row();

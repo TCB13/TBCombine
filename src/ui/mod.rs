@@ -376,6 +376,18 @@ fn button_width(ui: &egui::Ui, name: &str) -> f32 {
     text.size().x + 2.0 * size.padding(&theme).x
 }
 
+/// For an elegance Select: at least as high when open as when closed. Open or
+/// pressed, its border is 1.5 px instead of 1, and egui takes that width back
+/// from the padding in whole pixels (2), so the list lost 1 px of height and
+/// the rows below it moved while it was open. The padding is rounded as egui
+/// rounds it.
+fn steady_select(ui: &mut egui::Ui) {
+    let body = FontId::proportional(Theme::current(ui.ctx()).typography.body);
+    let line = ui.painter().layout_no_wrap("Ag".to_owned(), body, Color32::PLACEHOLDER).size().y;
+    let spacing = ui.spacing_mut();
+    spacing.interact_size.y = spacing.interact_size.y.max(line + 2.0 * spacing.button_padding.y.round());
+}
+
 /// Widths for a row of buttons that fills the available width: equal, unless
 /// a name needs more, which the others give up while they can.
 fn share_row<S: AsRef<str>, const N: usize>(ui: &egui::Ui, names: &[S; N]) -> [f32; N] {
