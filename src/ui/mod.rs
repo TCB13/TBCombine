@@ -193,15 +193,23 @@ impl App {
         });
     }
 
-    /// Returns the button's height.
+    /// Save / Export and Copy to Clipboard, side by side. Returns their height.
     fn save_button(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) -> f32 {
-        let enabled = !self.entries.is_empty() && !self.is_saving();
-        let save = ui.add(Button::new("Save / Export").accent(Accent::Blue).full_width().enabled(enabled));
-        let height = save.rect.height();
-        if save.on_hover_text(ui.ctx().format_shortcut(&SAVE)).clicked() {
-            self.ask_and_save(ui.ctx(), frame);
-        }
-        height
+        let enabled = !self.entries.is_empty() && !self.is_saving() && !self.is_copying();
+        let width = (ui.available_width() - ui.spacing().item_spacing.x) / 2.0;
+        ui.horizontal(|ui| {
+            let save = ui.add(Button::new("Save / Export").accent(Accent::Blue).min_width(width).enabled(enabled));
+            if save.on_hover_text(ui.ctx().format_shortcut(&SAVE)).clicked() {
+                self.ask_and_save(ui.ctx(), frame);
+            }
+            let copy = ui.add(Button::new("Copy to Clipboard").outline().min_width(width).enabled(enabled));
+            if copy.on_hover_text("Copy the combined image, at full size").clicked() {
+                self.copy_to_clipboard();
+            }
+        })
+        .response
+        .rect
+        .height()
     }
 
     fn ask_and_save(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {

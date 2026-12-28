@@ -4,7 +4,7 @@ Read this instead of exploring. Open source files only for the part you're chang
 
 ## What this is
 
-TBCombine 1.0.3: a small desktop app that combines several images into one. Drop photos in, arrange them (Vertical, Horizontal, Grid), check the live preview, save as JPG, PNG, GIF, BMP, TIFF or WebP. Looks for a newer release at every start and installs it on request. Single Rust binary (egui window). Targets Windows (x64, ARM64), macOS, Linux.
+TBCombine 1.0.4: a small desktop app that combines several images into one. Drop photos in, arrange them (Vertical, Horizontal, Grid), check the live preview, save as JPG, PNG, GIF, BMP, TIFF or WebP, or copy to the clipboard. Looks for a newer release at every start and installs it on request. Single Rust binary (egui window). Targets Windows (x64, ARM64), macOS, Linux.
 
 ## Rules from the maintainer
 
@@ -16,7 +16,7 @@ TBCombine 1.0.3: a small desktop app that combines several images into one. Drop
 - Commit messages never mention the version change: no "and move to version 1.0.1", "Version 1.0.1 in Cargo.toml...", "bump to ..." or similar, in the title or the body. Describe what changed in the app; the tag records the version.
 - `demo-images/` and `old-app/` are local only (git-ignored). Never change them, and never make the build or tests depend on them.
 - The README and other docs describe the app on its own terms, without comparing it to other apps.
-- Release packages: `TBCombine-1-0-3-<platform>.zip`, dashes not dots (`Win-x64`, `Win-arm64`, `macOS`; Linux is `.tar.gz`, `Linux-x64`).
+- Release packages: `TBCombine-1-0-4-<platform>.zip`, dashes not dots (`Win-x64`, `Win-arm64`, `macOS`; Linux is `.tar.gz`, `Linux-x64`).
 - GitHub Actions: official `actions/*` steps and the tools preinstalled on the runners only (rustup, gh). No third-party actions. Same setup as LoFloccus, except: no `cargo fmt --check`, branch `main`, project at the repo root, Linux built and tested in an `almalinux:9` container.
 
 ## Layout
@@ -55,7 +55,7 @@ packaging/linux/install.sh      per-user install; finds the program next to itse
 packaging/linux/check-glibc.sh  fails if the program needs a glibc newer than 2.34; CI and Release run it
 ```
 
-Stack: eframe/egui 0.38 (wgpu), egui-elegance 0.22 (library name `elegance`), image 0.25, fast_image_resize 6, cosmic-text 0.19 (captions), rfd 0.18 (dialogs), tempfile, self_update 1.4 (ureq; native-tls on Windows, rustls on macOS and Linux). Build: winresource. Update tests: flate2, sha2, tar, zip.
+Stack: eframe/egui 0.38 (wgpu), egui-elegance 0.22 (library name `elegance`), image 0.25, fast_image_resize 6, cosmic-text 0.19 (captions), rfd 0.18 (dialogs), arboard 3.7 (Copy to Clipboard; the same version and features eframe uses), tempfile, self_update 1.4 (ureq; native-tls on Windows, rustls on macOS and Linux). Build: winresource. Update tests: flate2, sha2, tar, zip.
 
 ## Commands
 
@@ -110,16 +110,18 @@ Threads answer through one mpsc channel, read in `App::poll`. Worker panics beco
 
 **Saving:** JPG quality starts at 100. GIF is reduced to 256 colors and says so. JPG and GIF allow at most 65,535 px per side, WebP 16,383; the canvas limit is 512 MP. WebP is saved lossless (the image library has no lossy WebP encoder), so JPG quality does not apply and files are larger than typical WebPs. Transparency is kept only in PNG, as before.
 
+**Copy to Clipboard:** the same pixels as Save, at full size: transparent only when the saved PNG would be. Rendered on a thread and handed to `arboard` there (Windows gets a DIB and a PNG). egui's own `copy_image` would convert on the UI thread, freezing the window on large results, and only logs failures. Status "Copied the W x H image to the clipboard"; a failure gets a notice. Save and Copy are disabled while either runs. Tests replace the clipboard with `App::set_clipboard`, so they never touch the real one.
+
 **Loading:** the format comes from the content, not the extension. EXIF orientation is applied. Only the first frame or page is used. Unreadable files are listed in a message and the rest are kept. Decoding is limited to 1 GiB per file.
 
 **Interface**
 
 - Look: `egui-elegance`. `ui::install` (called from `App::new`) adds the font and sets `ThemePreference::System`; every frame `follow_system` installs `Theme::slate()` (dark) or `Theme::frost()` (light) from `ctx.theme()`, so a change of the OS mode applies live. Same shapes in both, so nothing moves. Unknown OS mode: dark.
 - Font: Inter Regular (SIL OFL 1.1, static `extras/ttf/Inter-Regular.ttf` from the `rsms/inter` v4.1 release, unmodified, same file as LoFloccus), `ctx.add_font` at `FontPriority::Highest`; egui's fonts stay behind it for what Inter lacks. No bold face: headings differ by size and color. Captions in saved images are separate (cosmic-text, `caption.rs`).
-- Elegance widgets: Button (Add is blue, Remove/Clear all/Reset outlined, Save blue full width), SegmentedControl (mode), Select (lists), Checkbox, Slider (resize ratio), ColorPicker (swatch only, no alpha), Card (sections). Elegance has no number box or radio button: `DragValue` and `radio_value` stay stock egui in the theme's colors, as does the zoom slider (it must be logarithmic; its track is recolored or it vanishes in dark mode).
+- Elegance widgets: Button (Add is blue, Remove/Clear all/Reset outlined; Save blue and Copy to Clipboard outlined, side by side, half the width each), SegmentedControl (mode), Select (lists), Checkbox, Slider (resize ratio), ColorPicker (swatch only, no alpha), Card (sections). Elegance has no number box or radio button: `DragValue` and `radio_value` stay stock egui in the theme's colors, as does the zoom slider (it must be logarithmic; its track is recolored or it vanishes in dark mode).
 - Cards shrink the theme's rows (`ROW_HEIGHT` 22, button padding 3, item spacing 4, own heading) so the panel fits a 1080p screen (window 1535x982, centered on the primary monitor with eframe's `NativeOptions::centered`). Side panel 422 wide; lists and the ratio slider are `FIELD_WIDTH` 220, so "Maintain the original size" isn't cut. Save / Export keeps `SAVE_GAP` (10) below it; the grid rows (spacing 5) gave that room back.
 - Status bar: slim on purpose (about 25 px). It uses egui's default `interact_size.y` and `button_padding` and the Small text style instead of the theme's larger sizes; no custom widgets. The update button at its right end is egui's own button in elegance's blue (`palette.accent_fill(Accent::Blue)`, white text): elegance's smallest button is 2.8 px taller and made the bar grow, pushing Save up (`tests/update.rs` checks Save does not move).
-- Sections, in order: Images, General Options, Margins and background, Fit and alignment, Output file, then Save / Export. Save always stays visible; the options above it scroll, with a solid scroll bar.
+- Sections, in order: Images, General Options, Margins and background, Fit and alignment, Output file, then Save / Export with Copy to Clipboard beside it. Those two always stay visible; the options above them scroll, with a solid scroll bar.
 - Options that don't apply are disabled, not hidden. Units (px, %) are beside the input boxes, not inside.
 - "Reset settings" restores every option, including output format and JPG quality; photos and zoom stay.
 - The window opens just high enough for the whole side panel, Save included (`WINDOW_SIZE` in `src/app.rs`). A test fails if options are added or removed without adjusting it.
@@ -179,7 +181,7 @@ Separately, saving needs 4 bytes per canvas pixel, plus 3 without transparency (
 - Windows ARM64: built only by the `windows-11-arm` runner (CI and Release), never locally. Its runner image has an older Rust than `rust-version`, so every job installs current stable. Locally it would need `rustup target add aarch64-pc-windows-msvc` and the VS "MSVC ARM64 build tools".
 - Linux packages are built in an `almalinux:9` container (glibc 2.34, supported until 2032), so they start on Ubuntu 22.04, Debian 12, RHEL 9 and newer. Not yet run there.
 - Dropping files may not work on Linux under Wayland; Add is the fallback.
-- Not tested automatically: dropping from Explorer, and the Add and Save dialogs.
+- Not tested automatically: dropping from Explorer, the Add and Save dialogs, and the system clipboard. Copy to Clipboard has not been tried on macOS or Linux (arboard from a background thread; on X11 the copy lasts while TBCombine runs, longer only with a clipboard manager).
 - Updating: the check, download and install were run against the real 1.0.2 release on Windows x64 (into a temp file, `--ignored` test, 2026-12-22). The fake-GitHub tests cover all three package layouts on Windows, and run on each CI platform. Not seen in the running app on any OS: the message, the button, an install over the real program. The Intel half of the Mac app builds aws-lc cross-compiled, only in the release workflow.
 - Embedded color profiles are ignored and not written, so wide-gamut photos may look different. 16-bit images are reduced to 8 bits.
 - Japanese names can mix two font weights on a non-Japanese Windows. Arabic and Hebrew names run right to left, so the extension appears on the left.

@@ -63,7 +63,7 @@ By default, the result is saved in the most common format among the images you a
 1. Drop images anywhere in the window, or click **Add**.
 2. Drag the thumbnails into the order you want.
 3. Choose **Vertical**, **Horizontal** or **Grid**, and adjust the options on the right. Options that do not apply are greyed out.
-4. Click **Save / Export**, below the options, and choose where to save the result.
+4. Click **Save / Export**, below the options, and choose where to save the result. Or click **Copy to Clipboard**, next to it, to paste the result into another app.
 
 | Action | Shortcut |
 |---|---|
@@ -80,7 +80,7 @@ Settings are not kept: the app starts with the default options every time.
 2. Run `cargo build --release` in the project folder
 3. The program is `target/release/TBCombine` (`TBCombine.exe` on Windows)
 
-To package it (the version in the zip names uses dashes, as in `TBCombine-1-0-3-Win-x64.zip`):
+To package it (the version in the zip names uses dashes, as in `TBCombine-1-0-4-Win-x64.zip`):
 
 - **Windows**: `powershell -ExecutionPolicy Bypass -File packaging\windows\package.ps1` makes `target\release\TBCombine-<version>-Win-x64.zip`. Add `-Arch arm64` for ARM, or `-Arch all` for both. ARM needs `rustup target add aarch64-pc-windows-msvc` and the "MSVC ARM64 build tools" from the Visual Studio Installer
 - **macOS**: `sh packaging/macos/make-app.sh` makes `target/release/TBCombine.app` and `target/release/TBCombine-<version>-macOS.zip`. With `UNIVERSAL=1` it makes one app for Apple silicon and Intel Macs (needs `rustup target add aarch64-apple-darwin x86_64-apple-darwin`)

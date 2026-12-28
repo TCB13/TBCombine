@@ -4261,8 +4261,9 @@ dependencies = [
 
 [[package]]
 name = "tbcombine"
-version = "1.0.3"
+version = "1.0.4"
 dependencies = [
+ "arboard",
  "cosmic-text",
  "eframe",
  "egui-elegance",

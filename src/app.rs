@@ -13,7 +13,7 @@ use image::{ImageFormat, RgbaImage, imageops};
 use crate::io;
 use crate::layout::{self, Layout, Size};
 use crate::model::Options;
-use crate::render::{Background, Source, render_preview};
+use crate::render::{Background, Source, render, render_preview};
 use crate::update::{self, InstallError, Updater};
 
 /// Size of the window when it opens: just high enough for the whole side panel.
@@ -51,6 +51,9 @@ struct PreviewKey {
     scale: f64,
 }
 
+/// Where copied images go: the system clipboard, unless a test replaces it.
+type Clipboard = Arc<dyn Fn(RgbaImage) -> Result<(), String> + Send + Sync>;
+
 /// A message shown until the user dismisses it.
 pub(crate) struct Notice {
     pub title: &'static str,
@@ -81,6 +84,8 @@ enum Message {
     Loaded(Vec<(PathBuf, Result<Loaded, String>)>),
     Preview(Result<PreviewImage, String>),
     Saved(PathBuf, Result<(), String>),
+    /// The size of the copied image.
+    Copied(Result<(u32, u32), String>),
     /// The version of a newer release, if there is one.
     UpdateChecked(Option<String>),
     UpdateInstalled(String, Result<(), InstallError>),
@@ -109,6 +114,8 @@ pub struct App {
 
     loading: usize,
     saving: Option<JoinHandle<()>>,
+    copying: bool,
+    clipboard: Clipboard,
     status: String,
     pub(crate) notice: Option<Notice>,
     /// The file dialog that is open, if any; on macOS it answers in a later frame.
@@ -142,6 +149,8 @@ impl App {
             rendering: false,
             loading: 0,
             saving: None,
+            copying: false,
+            clipboard: Arc::new(system_clipboard),
             status: String::new(),
             notice: None,
             dialog: None,
@@ -233,9 +242,9 @@ impl App {
         self.options.keep_png_transparency && self.output_format() == ImageFormat::Png
     }
 
-    /// Whether images are loading, or a preview or save is in progress.
+    /// Whether images are loading, or a preview, save or copy is in progress.
     pub fn is_busy(&self) -> bool {
-        self.loading > 0 || self.rendering || self.saving.is_some()
+        self.loading > 0 || self.rendering || self.saving.is_some() || self.copying
     }
 
     /// Whether the whole result is kept visible.
@@ -247,9 +256,15 @@ impl App {
         self.saving.is_some()
     }
 
+    pub fn is_copying(&self) -> bool {
+        self.copying
+    }
+
     pub fn status(&self) -> String {
         if self.saving.is_some() {
             "Saving...".into()
+        } else if self.copying {
+            "Copying...".into()
         } else if self.loading > 0 {
             format!("Loading {} image(s)...", self.loading)
         } else {
@@ -355,6 +370,31 @@ impl App {
         }));
     }
 
+    /// Puts the combined image, at full size, on the clipboard in the
+    /// background. Empty areas are transparent only when they would be in the
+    /// saved file.
+    pub fn copy_to_clipboard(&mut self) {
+        if self.entries.is_empty() || self.copying {
+            return;
+        }
+        self.copying = true;
+        let background = if self.is_transparent() { Background::Transparent } else { Background::Color };
+        let (sources, options, clipboard) = (self.sources(), self.options.clone(), Arc::clone(&self.clipboard));
+        self.spawn(move || {
+            Message::Copied(guarded(|| {
+                let image = render(&sources, &options, background).map_err(|e| e.to_string())?;
+                let size = image.dimensions();
+                clipboard(image)?;
+                Ok(size)
+            }))
+        });
+    }
+
+    /// Sends copied images somewhere other than the system clipboard (tests).
+    pub fn set_clipboard(&mut self, clipboard: impl Fn(RgbaImage) -> Result<(), String> + Send + Sync + 'static) {
+        self.clipboard = Arc::new(clipboard);
+    }
+
     /// Starts a preview if something changed. While one is rendering, changes
     /// accumulate and only the latest state is rendered next.
     pub(crate) fn update_preview(&mut self, scale: f64) {
@@ -403,6 +443,13 @@ impl App {
                             let lines = vec![path.display().to_string(), e];
                             self.notice = Some(Notice { title: "Could not save", lines });
                         }
+                    }
+                }
+                Message::Copied(result) => {
+                    self.copying = false;
+                    match result {
+                        Ok((w, h)) => self.status = format!("Copied the {w} x {h} image to the clipboard"),
+                        Err(e) => self.notice = Some(Notice { title: "Could not copy", lines: vec![e] }),
                     }
                 }
                 Message::UpdateChecked(found) => {
@@ -468,6 +515,14 @@ impl App {
 /// Turns a panic into an error, so the app never waits for a lost result.
 fn guarded<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|_| Err("unexpected internal error".into()))
+}
+
+/// Runs on a background thread, so a large image does not stop the window
+/// while it is converted (Windows also gets a PNG copy).
+fn system_clipboard(image: RgbaImage) -> Result<(), String> {
+    let (width, height) = (image.width() as usize, image.height() as usize);
+    let image = arboard::ImageData { width, height, bytes: image.into_raw().into() };
+    arboard::Clipboard::new().and_then(|mut clipboard| clipboard.set_image(image)).map_err(|e| e.to_string())
 }
 
 fn load_all(paths: &[PathBuf]) -> Vec<Result<Loaded, String>> {

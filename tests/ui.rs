@@ -4,7 +4,7 @@
 //! can crash the test process.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use eframe::egui::{CursorIcon, DroppedFile, Event, Key, Modifiers, Rect, Shape, Theme, ThemePreference, pos2, vec2};
@@ -132,6 +132,46 @@ fn dropped_images_are_combined_and_saved() {
     harness.state_mut().save_to(dir.path().join("result"));
     settle(&mut harness);
     harness.get_by_label("Not saved");
+}
+
+#[test]
+fn copy_to_clipboard_gives_the_image_that_would_be_saved() {
+    let mut harness = open();
+    // A stand-in for the system clipboard, which the tests leave alone.
+    let copied = Arc::new(Mutex::new(None));
+    let clipboard = Arc::clone(&copied);
+    harness.state_mut().set_clipboard(move |image| {
+        *clipboard.lock().unwrap() = Some(image);
+        Ok(())
+    });
+    drop_files(&mut harness, demo());
+
+    let save = harness.get_by_label("Save / Export").rect();
+    let copy = harness.get_by_label("Copy to Clipboard").rect();
+    assert_eq!((save.top(), save.height()), (copy.top(), copy.height()), "on the same line");
+    assert!(save.right() < copy.left());
+    screenshot(&mut harness, "16-copy.png");
+
+    click(&mut harness, "Copy to Clipboard");
+    assert_eq!(harness.state().status(), "Copied the 1200 x 5848 image to the clipboard");
+    let image = copied.lock().unwrap().take().expect("an image was copied");
+    let dir = tempfile::tempdir().unwrap();
+    harness.state_mut().save_to(dir.path().join("same.png"));
+    settle(&mut harness);
+    let saved = load(&dir.path().join("same.png")).unwrap().pixels;
+    assert!(image == saved, "the copy has the saved file's pixels");
+
+    // Transparent only where the saved file would be: PNG with transparency kept.
+    click(&mut harness, "Grid");
+    harness.get_by_value("Automatic (JPG)").click();
+    settle(&mut harness);
+    click(&mut harness, "PNG");
+    click(&mut harness, "Keep PNG transparency");
+    click(&mut harness, "Copy to Clipboard");
+    let image = copied.lock().unwrap().take().expect("an image was copied");
+    assert_eq!(image.dimensions(), (2400, 5760));
+    assert_eq!(image.get_pixel(2399, 5759)[3], 0, "the empty cell is transparent");
+    assert_eq!(image.get_pixel(0, 0)[3], 255);
 }
 
 #[test]
