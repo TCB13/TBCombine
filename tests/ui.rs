@@ -433,6 +433,38 @@ fn follows_the_system_light_or_dark_mode_while_it_runs() {
 }
 
 #[test]
+fn the_settings_switch_between_light_and_dark() {
+    let mut harness = open();
+    drop_files(&mut harness, demo());
+    let save = harness.get_by_label("Save / Export").rect();
+    click(&mut harness, "Settings");
+    harness.get_by_label("TBCombine");
+    harness.get_by_label("Combine several images into one");
+    harness.get_by_value("English");
+    screenshot(&mut harness, "17-settings.png");
+    // Shortcuts wait while it is open.
+    harness.key_press(Key::Delete);
+    settle(&mut harness);
+    assert_eq!(harness.state().image_names().len(), 5);
+
+    for (name, dark) in [("Light", false), ("Dark", true), ("Light", false)] {
+        click(&mut harness, name);
+        assert_eq!(elegance::Theme::current(&harness.ctx).palette.is_dark, dark, "{name}");
+        assert_eq!(harness.ctx.global_style().visuals.dark_mode, dark, "{name}");
+    }
+    screenshot(&mut harness, "18-settings-light.png");
+    // System follows the operating system again.
+    harness.input_mut().system_theme = Some(Theme::Dark);
+    click(&mut harness, "System");
+    assert_eq!(harness.ctx.options(|o| o.theme_preference), ThemePreference::System);
+    assert!(elegance::Theme::current(&harness.ctx).palette.is_dark);
+
+    click(&mut harness, "Close");
+    assert!(harness.query_by_label("Combine several images into one").is_none(), "closed");
+    assert_eq!(harness.get_by_label("Save / Export").rect(), save, "nothing moved");
+}
+
+#[test]
 fn window_opens_just_high_enough_for_the_side_panel() {
     let [width, height] = WINDOW_SIZE;
     let save_top = |height| {

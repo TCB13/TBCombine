@@ -251,6 +251,84 @@ fn updating_installs_the_release_and_leaves_the_app_open() {
     assert!(!harness.ctx.input(|i| i.viewport().close_requested()));
 }
 
+/// Opens the settings from the gear in the status bar.
+fn open_settings(harness: &mut Harness<'_, App>) {
+    harness.get_by_label("Settings").click();
+    steps(harness);
+}
+
+/// Runs frames until no check for updates is running.
+fn wait_for_check(harness: &mut Harness<'_, App>) {
+    let start = Instant::now();
+    harness.step();
+    while harness.state().is_checking() {
+        assert!(start.elapsed() < Duration::from_secs(60), "the check never ended");
+        harness.step();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    steps(harness);
+}
+
+#[test]
+fn the_settings_check_for_updates_and_say_what_they_found() {
+    let folder = tempfile::tempdir().unwrap();
+
+    // Nothing newer.
+    let mut updater = installed(folder.path(), Platform::CURRENT, serving(Platform::CURRENT));
+    updater.current_version = NEWEST.into();
+    let mut harness = open();
+    harness.state_mut().check_for_updates(updater);
+    open_settings(&mut harness);
+    // Once the check at startup is done.
+    wait_for(&mut harness, "Check for Updates");
+    assert!(harness.query_by_label_contains("is the latest version").is_none(), "the startup check says nothing");
+    harness.get_by_label("Check for Updates").click();
+    wait_for(&mut harness, "is the latest version");
+    screenshot(&mut harness, "settings-up-to-date.png");
+
+    // No answer.
+    let address = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+    let mut harness = open();
+    harness.state_mut().check_for_updates(installed(folder.path(), Platform::CURRENT, format!("http://{address}")));
+    open_settings(&mut harness);
+    wait_for(&mut harness, "Check for Updates");
+    assert!(harness.query_by_label_contains("Could not check").is_none(), "failing at startup is silent");
+    harness.get_by_label("Check for Updates").click();
+    wait_for(&mut harness, "Could not check for updates");
+    screenshot(&mut harness, "settings-failed.png");
+}
+
+#[test]
+fn a_newer_release_can_be_installed_from_the_settings() {
+    let folder = tempfile::tempdir().unwrap();
+    let updater = installed(folder.path(), Platform::CURRENT, serving(Platform::CURRENT));
+    let program = updater.program.clone();
+    let mut harness = open();
+    harness.state_mut().check_for_updates(updater);
+    wait_for(&mut harness, "Update available");
+    harness.get_by_label("Later").click();
+    steps(&mut harness);
+
+    open_settings(&mut harness);
+    assert!(harness.query_by_label_contains(&format!("TBCombine {NEWEST} is available")).is_some());
+    screenshot(&mut harness, "settings-available.png");
+    // The settings' button: the one higher up than the status bar's.
+    let buttons = harness.query_all_by_label("Update Now");
+    buttons.min_by(|a, b| a.rect().bottom().total_cmp(&b.rect().bottom())).unwrap().click();
+    wait_for(&mut harness, "Update installed");
+    assert_eq!(fs::read(&program).unwrap(), NEW_PROGRAM);
+    harness.get_by_label("OK").click();
+    steps(&mut harness);
+
+    // Still open, and checking again offers nothing more.
+    assert!(harness.query_by_label_contains("is installed").is_some());
+    harness.get_by_label("Check for Updates").click();
+    wait_for_check(&mut harness);
+    assert!(harness.query_by_label("Update Now").is_none(), "already installed");
+    assert!(harness.query_by_label("Update available").is_none());
+    assert!(harness.query_by_label_contains("is installed").is_some());
+}
+
 /// Asks the real GitHub, and installs the published release over a stand-in
 /// file in a temporary folder. Run by hand:
 /// `cargo test --test update -- --ignored`

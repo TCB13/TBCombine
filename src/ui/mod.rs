@@ -2,6 +2,7 @@
 
 mod options;
 mod preview;
+mod settings;
 mod thumbnails;
 
 use std::future::Future;
@@ -151,6 +152,8 @@ impl eframe::App for App {
         egui::Panel::top("thumbnails").resizable(false).show(ui, |ui| self.thumbnail_strip(ui));
         egui::CentralPanel::default().show(ui, |ui| self.preview_area(ui));
 
+        // A notice, such as "Update installed", goes over the settings.
+        self.show_settings(&ctx);
         self.show_notice(&ctx);
         self.offer_update(&ctx);
         show_drop_hint(&ctx);
@@ -165,7 +168,7 @@ impl App {
     fn handle_input(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
         let dropped = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
         self.add_files(dropped);
-        if self.notice.is_some() {
+        if self.notice.is_some() || self.settings_open {
             return;
         }
         if ctx.input_mut(|i| i.consume_shortcut(&SAVE)) {
@@ -287,6 +290,9 @@ impl App {
             ui.toggle_value(&mut self.fit, t!("Fit")).on_hover_text(t!("Show the whole result"));
             ui.weak(preview_tips());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if settings::settings_button(ui) {
+                    self.settings_open = true;
+                }
                 self.update_button(ui);
                 ui.add(egui::Label::new(self.status()).truncate());
             });

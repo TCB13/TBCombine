@@ -45,8 +45,8 @@ On Linux, unpack the `.tar.gz` and run `sh install.sh` inside it to install TBCo
 - One click to set every option back to its default
 - Photos taken with a rotated camera are turned upright automatically
 - Your original files are never changed, unless you choose to save over one of them
-- Light and dark appearance, following your system's setting
-- In English, Portuguese, Spanish, French, Italian, German and Greek, following your system's language
+- Light and dark appearance, following your system's setting, or chosen in the settings (the gear at the bottom right)
+- In English, Portuguese, Spanish, French, Italian, German and Greek: your system's language when TBCombine has it, or any of them from the settings
 
 ## Formats
 
@@ -73,7 +73,7 @@ By default, the result is saved in the most common format among the images you a
 | Zoom the preview | Ctrl+scroll (Cmd+scroll on macOS) |
 | Move around the zoomed preview | Drag it |
 
-Settings are not kept: the app starts with the default options every time.
+Settings are not kept: the app starts with the default options, and your system's appearance and language, every time.
 
 ## Build from source
 
@@ -81,7 +81,7 @@ Settings are not kept: the app starts with the default options every time.
 2. Run `cargo build --release` in the project folder
 3. The program is `target/release/TBCombine` (`TBCombine.exe` on Windows)
 
-To package it (the version in the zip names uses dashes, as in `TBCombine-1-0-4-Win-x64.zip`):
+To package it (the version in the zip names uses dashes, as in `TBCombine-1-1-0-Win-x64.zip`):
 
 - **Windows**: `powershell -ExecutionPolicy Bypass -File packaging\windows\package.ps1` makes `target\release\TBCombine-<version>-Win-x64.zip`. Add `-Arch arm64` for ARM, or `-Arch all` for both. ARM needs `rustup target add aarch64-pc-windows-msvc` and the "MSVC ARM64 build tools" from the Visual Studio Installer
 - **macOS**: `sh packaging/macos/make-app.sh` makes `target/release/TBCombine.app` and `target/release/TBCombine-<version>-macOS.zip`. With `UNIVERSAL=1` it makes one app for Apple silicon and Intel Macs (needs `rustup target add aarch64-apple-darwin x86_64-apple-darwin`)

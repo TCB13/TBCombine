@@ -88,14 +88,22 @@ pub(crate) enum UpdateState {
     Installing(String),
 }
 
+/// What a check asked for in the settings found, when it has nothing to offer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum CheckResult {
+    UpToDate,
+    Failed(String),
+}
+
 enum Message {
     Loaded(Vec<(PathBuf, Result<Loaded, String>)>),
     Preview(Result<PreviewImage, String>),
     Saved(PathBuf, Result<(), String>),
     /// The size of the copied image.
     Copied(Result<(u32, u32), String>),
-    /// The version of a newer release, if there is one.
-    UpdateChecked(Option<String>),
+    /// The version of a newer release, if there is one. `asked` in the
+    /// settings, not at startup.
+    UpdateChecked { found: Result<Option<String>, String>, asked: bool },
     UpdateInstalled(String, Result<(), InstallError>),
 }
 
@@ -134,6 +142,12 @@ pub struct App {
     pub(crate) update: UpdateState,
     /// The message offering the newer release is still to be answered.
     pub(crate) offering_update: bool,
+    pub(crate) checking: bool,
+    pub(crate) check_result: Option<CheckResult>,
+    /// Installed while this copy runs; it is used from the next start.
+    pub(crate) installed_update: Option<String>,
+
+    pub(crate) settings_open: bool,
 }
 
 impl App {
@@ -165,6 +179,10 @@ impl App {
             updater: None,
             update: UpdateState::None,
             offering_update: false,
+            checking: false,
+            check_result: None,
+            installed_update: None,
+            settings_open: false,
         }
     }
 
@@ -172,19 +190,63 @@ impl App {
     /// offers it, and a button in the status bar keeps offering it. Failures
     /// are silent: being offline is no reason to bother anyone.
     pub fn check_for_updates(&mut self, updater: Updater) {
-        let checker = updater.clone();
         self.updater = Some(updater);
+        self.check(false);
+    }
+
+    /// Checks again, as asked in the settings, which show what it found.
+    pub(crate) fn check_now(&mut self) {
+        self.check(true);
+    }
+
+    pub(crate) fn can_check(&self) -> bool {
+        self.updater.is_some() && !self.checking
+    }
+
+    /// A check for updates is running.
+    pub fn is_checking(&self) -> bool {
+        self.checking
+    }
+
+    fn check(&mut self, asked: bool) {
+        let Some(updater) = self.updater.clone() else { return };
+        if self.checking {
+            return;
+        }
+        self.checking = true;
+        self.check_result = None;
         self.spawn(move || {
-            let found = match catch_unwind(AssertUnwindSafe(|| checker.check())) {
-                Ok(Ok(found)) => found,
-                Ok(Err(error)) => {
-                    eprintln!("Could not check for updates: {error}");
-                    None
-                }
-                Err(_) => None,
+            let found = match catch_unwind(AssertUnwindSafe(|| updater.check())) {
+                Ok(result) => result.map_err(|error| error.to_string()),
+                Err(_) => Err(t!("unexpected internal error").into()),
             };
-            Message::UpdateChecked(found)
+            Message::UpdateChecked { found, asked }
         });
+    }
+
+    fn update_checked(&mut self, found: Result<Option<String>, String>, asked: bool) {
+        self.checking = false;
+        match found {
+            // Installed already; the settings say so.
+            Ok(Some(version)) if self.installed_update.as_ref() == Some(&version) => {}
+            Ok(Some(version)) => {
+                if !matches!(self.update, UpdateState::Installing(_)) {
+                    self.update = UpdateState::Available(version);
+                }
+                // Asked for, it is offered in the settings instead.
+                if !asked {
+                    self.offering_update = true;
+                }
+            }
+            Ok(None) if asked => self.check_result = Some(CheckResult::UpToDate),
+            Ok(None) => {}
+            Err(error) => {
+                eprintln!("Could not check for updates: {error}");
+                if asked {
+                    self.check_result = Some(CheckResult::Failed(error));
+                }
+            }
+        }
     }
 
     /// Downloads and installs the newer release in the background. Nothing
@@ -204,6 +266,7 @@ impl App {
         match result {
             Ok(()) => {
                 self.update = UpdateState::None;
+                self.installed_update = Some(version.clone());
                 let line = t!(
                     "TBCombine %{version} is installed. It will be used the next time you open TBCombine.",
                     version = version
@@ -464,12 +527,7 @@ impl App {
                         Err(e) => self.notice = Some(Notice::new(t!("Could not copy"), vec![e])),
                     }
                 }
-                Message::UpdateChecked(found) => {
-                    if let Some(version) = found {
-                        self.update = UpdateState::Available(version);
-                        self.offering_update = true;
-                    }
-                }
+                Message::UpdateChecked { found, asked } => self.update_checked(found, asked),
                 Message::UpdateInstalled(version, result) => self.update_installed(version, result),
             }
         }

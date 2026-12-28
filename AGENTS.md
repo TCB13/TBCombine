@@ -4,7 +4,7 @@ Read this instead of exploring. Open source files only for the part you're chang
 
 ## What this is
 
-TBCombine 1.0.4: a small desktop app that combines several images into one. Drop photos in, arrange them (Vertical, Horizontal, Grid), check the live preview, save as JPG, PNG, GIF, BMP, TIFF or WebP, or copy to the clipboard. Looks for a newer release at every start and installs it on request. In English, Portuguese (Portugal), Spanish (Spain), French, Italian, German and Greek, following the system's language. Single Rust binary (egui window). Targets Windows (x64, ARM64), macOS, Linux.
+TBCombine 1.1.0: a small desktop app that combines several images into one. Drop photos in, arrange them (Vertical, Horizontal, Grid), check the live preview, save as JPG, PNG, GIF, BMP, TIFF or WebP, or copy to the clipboard. Looks for a newer release at every start and installs it on request. In English, Portuguese (Portugal), Spanish (Spain), French, Italian, German and Greek, following the system's language. A settings window (gear in the status bar) switches the theme and the language and checks for updates. Single Rust binary (egui window). Targets Windows (x64, ARM64), macOS, Linux.
 
 ## Rules from the maintainer
 
@@ -16,7 +16,7 @@ TBCombine 1.0.4: a small desktop app that combines several images into one. Drop
 - Commit messages never mention the version change: no "and move to version 1.0.1", "Version 1.0.1 in Cargo.toml...", "bump to ..." or similar, in the title or the body. Describe what changed in the app; the tag records the version.
 - `demo-images/` and `old-app/` are local only (git-ignored). Never change them, and never make the build or tests depend on them.
 - The README and other docs describe the app on its own terms, without comparing it to other apps.
-- Release packages: `TBCombine-1-0-4-<platform>.zip`, dashes not dots (`Win-x64`, `Win-arm64`, `macOS`; Linux is `.tar.gz`, `Linux-x64`).
+- Release packages: `TBCombine-1-1-0-<platform>.zip`, dashes not dots (`Win-x64`, `Win-arm64`, `macOS`; Linux is `.tar.gz`, `Linux-x64`).
 - GitHub Actions: official `actions/*` steps and the tools preinstalled on the runners only (rustup, gh). No third-party actions. Same setup as LoFloccus, except: no `cargo fmt --check`, branch `main`, project at the repo root, Linux built and tested in an `almalinux:9` container.
 
 ## Layout
@@ -30,7 +30,7 @@ build.rs                  Windows icon, version and copyright details; rebuild w
 locales/                  one file per translation (de, el, es-ES, fr, it, pt-PT): "English text": "translation"
 src/main.rs               window title ("TBCombine - v" + Cargo.toml version), icon, centered; system language; starts the update check
 src/lib.rs                modules, VERSION, the translations (rust_i18n::i18n!)
-src/language.rs           TRANSLATIONS, choosing from the system's preferred languages
+src/language.rs           TRANSLATIONS, LANGUAGES (names in themselves), choosing from the system's preferred languages
 src/app.rs                state, background threads, messages; no drawing
 src/model.rs              Options with defaults; uses_*() say which options apply
 src/layout.rs             sizes and positions only; no pixels, no UI
@@ -41,12 +41,13 @@ src/update.rs             check GitHub for a newer release and install it (self_
 src/ui/mod.rs             theme and font, window frame, buttons, file dialogs, status bar, update offer, shortcuts
 src/ui/options.rs         side panel sections (elegance cards)
 src/ui/preview.rs         zoom, drag to pan, transparency checkerboard
+src/ui/settings.rs        the settings window (logo, theme, language, updates) and the gear that opens it
 src/ui/thumbnails.rs      strip at the top, drag to reorder
 tests/languages.rs        every text translated, placeholders kept, language choice, every language on screen (own program: the language is global)
 tests/layout.rs           canvas sizes and positions
 tests/render_io.rs        pixels, formats, failures
 tests/ui.rs               drives the real interface off screen (egui_kittest), in English
-tests/update.rs           check and install against a fake GitHub on loopback, all three layouts; the offer in the interface
+tests/update.rs           check and install against a fake GitHub on loopback, all three layouts; the offer and the settings in the interface
 examples/combine_demo.rs  writes sample results from demo-images, to check by eye
 screenshots/              README picture (TBCombine-1-0-0.png, linked by relative path)
 assets/                   icon.svg is the source; the rest is generated
@@ -119,24 +120,26 @@ Threads answer through one mpsc channel, read in `App::poll`. Worker panics beco
 
 **Interface**
 
-- Look: `egui-elegance`. `ui::install` (called from `App::new`) adds the font and sets `ThemePreference::System`; every frame `follow_system` installs `Theme::slate()` (dark) or `Theme::frost()` (light) from `ctx.theme()`, so a change of the OS mode applies live. Same shapes in both, so nothing moves. Unknown OS mode: dark.
+- Look: `egui-elegance`. `ui::install` (called from `App::new`) adds the font and sets `ThemePreference::System`; every frame `follow_system` installs `Theme::slate()` (dark) or `Theme::frost()` (light) from `ctx.theme()`, so a change of the OS mode applies live. Same shapes in both, so nothing moves. Unknown OS mode: dark. The settings' Theme (System, Light, Dark) only sets egui's `ThemePreference`; `follow_system` does the rest.
 - Font: Inter Regular (SIL OFL 1.1, static `extras/ttf/Inter-Regular.ttf` from the `rsms/inter` v4.1 release, unmodified, same file as LoFloccus), `ctx.add_font` at `FontPriority::Highest`; egui's fonts stay behind it for what Inter lacks. No bold face: headings differ by size and color. Captions in saved images are separate (cosmic-text, `caption.rs`).
 - Elegance widgets: Button (Add is blue, Remove/Clear all/Reset outlined, a third of the width each unless a name needs more (`share_row`); Save blue and Copy to Clipboard outlined, side by side at half the width each, or one above the other when a name doesn't fit (German, Portuguese)), SegmentedControl (mode), Select (lists), Checkbox, Slider (resize ratio), ColorPicker (swatch only, no alpha), Card (sections). Elegance has no number box or radio button: `DragValue` and `radio_value` stay stock egui in the theme's colors, as does the zoom slider (it must be logarithmic; its track is recolored or it vanishes in dark mode).
 - Cards shrink the theme's rows (`ROW_HEIGHT` 22, button padding 3, item spacing 4, own heading) so the panel fits a 1080p screen (window 1535x982, centered on the primary monitor with eframe's `NativeOptions::centered`). Side panel 422 wide; lists and the ratio slider are `FIELD_WIDTH` 220, so "Maintain the original size" isn't cut. Save / Export keeps `SAVE_GAP` (10) below it; the grid rows (spacing 5) gave that room back.
-- Status bar: slim on purpose (about 25 px). It uses egui's default `interact_size.y` and `button_padding` and the Small text style instead of the theme's larger sizes; no custom widgets. The update button at its right end is egui's own button in elegance's blue (`palette.accent_fill(Accent::Blue)`, white text): elegance's smallest button is 2.8 px taller and made the bar grow, pushing Save up (`tests/update.rs` checks Save does not move).
+- Status bar: slim on purpose (about 25 px). It uses egui's default `interact_size.y` and `button_padding` and the Small text style instead of the theme's larger sizes. At its right end the settings gear (drawn, see Traps), then the update button, egui's own button in elegance's blue (`palette.accent_fill(Accent::Blue)`, white text): elegance's smallest button is 2.8 px taller and made the bar grow, pushing Save up (`tests/update.rs` checks Save does not move).
 - Sections, in order: Images, General Options, Margins and background, Fit and alignment, Output file, then Save / Export with Copy to Clipboard beside it. Those two always stay visible; the options above them scroll, with a solid scroll bar.
 - Options that don't apply are disabled, not hidden. Units (px, %) are beside the input boxes, not inside.
 - "Reset settings" restores every option, including output format and JPG quality; photos and zoom stay.
 - The window opens just high enough for the whole side panel, Save included (`WINDOW_SIZE` in `src/app.rs`). A test fails if options are added or removed without adjusting it.
-- Settings are never kept between sessions.
+- Settings are never kept between sessions, the theme and the language included (eframe's `persistence` feature is off): each start follows the system again.
+- Settings window (`ui/settings.rs`, an elegance Modal opened by the gear): the logo (icon-256.png, scaled once to the screen's pixels) and "TBCombine" centered, "Combine several images into one" below, then Theme, Language (each named in itself, applies at once), Updates (one button: Check for Updates, or Update Now while a newer release is known; the line below says what was found), Close. Shortcuts wait while it is open; a notice opens on top of it.
 - The hand cursor and drag to pan appear only when the result is larger than the preview area. The preview's scroll bars are solid like the side panel's: shown whenever the result overflows, never in Fit.
 - Shortcuts: Ctrl/Cmd+S, Delete, Ctrl/Cmd+scroll.
 
 **Languages** (`language.rs`, `locales/`): rust-i18n; the code says `t!("Save / Export")` in English, and that text is the key in each `locales/<language>.yml`. English has no file (a missing key shows the text itself, with `%{...}` filled in). At start `main.rs` takes the first of the system's preferred languages (sys-locale) that has a translation, by language only (pt-BR gets pt-PT, es-MX es-ES); English first wins; otherwise English. Tests stay in English. `tests/languages.rs` fails if a text in `t!(...)` is missing from a file, a file has one the code no longer uses, or a placeholder differs. Text may be cut off in long translations; the layout must not grow (that test checks nothing reaches further right than in English). Messages from the system (file errors, network errors) stay in the system's language.
 
-**Updates** (`update.rs`, `app.rs`, `ui/mod.rs`; same engine as LoFloccus). Maintainer's choices: always checks at every start (no setting, unlike LoFloccus's checkbox); when a newer release is found, a message ("Update available", **Update Now** / **Later**) and an **Update Now** button at the right of the status bar while it is available; no desktop notifications; **never restarts** (images and settings live only in memory): the new version is used the next time TBCombine opens; no release signing.
+**Updates** (`update.rs`, `app.rs`, `ui/mod.rs`, `ui/settings.rs`; same engine as LoFloccus). Maintainer's choices: always checks at every start (no setting, unlike LoFloccus's checkbox); when a newer release is found, a message ("Update available", **Update Now** / **Later**) and an **Update Now** button at the right of the status bar while it is available; no desktop notifications; **never restarts** (images and settings live only in memory): the new version is used the next time TBCombine opens; no release signing.
 
-- The check asks GitHub's `/releases/latest` (no drafts or pre-releases), once per start: `main.rs` calls `App::check_for_updates`, so tests make their App without it. Failures are silent.
+- The check asks GitHub's `/releases/latest` (no drafts or pre-releases), once per start: `main.rs` calls `App::check_for_updates`, so tests make their App without it (the settings' button is then disabled). Failures are silent.
+- Check for Updates in the settings runs the same check again and says the result there: the latest version, the failure, or the newer release (then no message pops up; the button becomes Update Now). A version installed in this session is not offered again.
 - The message is shown once, after any other notice is dismissed (never on top of one). It is an egui modal, not a system message box: on macOS a blocking box would be the same kind of nested modal that aborted Save (see Traps).
 - Install, on a thread while the app keeps working: exact version found, download checked against `SHA256SUMS.txt`, program (macOS: whole `.app`) replaced; then a notice says it will be used next time and the button goes away. A place that cannot be written, or a Mac program outside an `.app`, gets a notice and the download page in the browser. Other failures: a notice, and the button offers it again.
 - **It depends on the release:** tags are the bare version, asset names are those of the packaging scripts, `SHA256SUMS.txt` is attached, and the program sits at `TBCombine.exe` / `TBCombine.app` / `TBCombine-<version>-Linux-<arch>/TBCombine` inside. Changing any of these strands installed copies. Linux arm64 has no package, so an update offered there fails with a notice.
@@ -163,10 +166,11 @@ Threads answer through one mpsc channel, read in `App::poll`. Worker panics beco
 - A Linux program needs the glibc of the system it was built on, or a newer one. 1.0.0 to 1.0.3 were built against glibc 2.44 and fail at once on older systems ("version `GLIBC_2.44' not found"), which is nearly all of them. Hence the `almalinux:9` container and `check-glibc.sh`. Don't move to a newer image or a `latest` tag without choosing which systems to drop. A static musl build is no way out: winit and wgpu load the system's graphics and window libraries at run time.
 - Icons: every size is rendered from the SVG. Transparent pixels take the nearest color, so scaling leaves no dark rim.
 - `t!` expands to `crate::_rust_i18n_t!`, so it works only inside the library, which calls `i18n!`; `main.rs` and the tests call `language::` functions instead. rust-i18n does not tell Cargo about the files, hence `rerun-if-changed=locales` in `build.rs`. Texts must be plain literals in `t!(...)` for the test to find them.
-- The language is one global setting, so the tests that show it run in their own program and set English back.
+- The language is one global setting, so the tests that show it run in their own program, one at a time (`ONE_AT_A_TIME`), and set English back.
 - Elegance buttons never wrap or shorten their text: they grow, and a row wider than the side panel pushed the whole panel out of the window. Hence `share_row`, the stacking of Save and Copy, and `field_width` for lists.
 - In a `Grid`'s last column `ui.available_width()` already leaves out the grid's spacing; measuring to the region's right edge instead widened the card by 8 px per row.
 - `ui.with_layout(left_to_right(...))` makes a row as high as all the room left (Save and Copy sat in the middle of the panel); `ui.horizontal` and `ui.vertical` don't.
+- Elegance's icon glyphs (`glyphs::SETTINGS`...) are private-use characters, and egui 0.38's own "egui-icons" font, ahead of elegance's in the list, draws something else for them. egui 0.38 has no emoji font either (U+2699 ⚙ panics in tests: no glyph), so the gear is painted.
 
 ## Later: reducing memory use
 
@@ -192,7 +196,7 @@ Separately, saving needs 4 bytes per canvas pixel, plus 3 without transparency (
 - Linux packages are built in an `almalinux:9` container (glibc 2.34, supported until 2032), so they start on Ubuntu 22.04, Debian 12, RHEL 9 and newer. Not yet run there.
 - Dropping files may not work on Linux under Wayland; Add is the fallback.
 - Not tested automatically: dropping from Explorer, the Add and Save dialogs, and the system clipboard. Copy to Clipboard has not been tried on macOS or Linux (arboard from a background thread; on X11 the copy lasts while TBCombine runs, longer only with a clipboard manager).
-- Updating: the check, download and install were run against the real 1.0.2 release on Windows x64 (into a temp file, `--ignored` test, 2026-12-22). The fake-GitHub tests cover all three package layouts on Windows, and run on each CI platform. Not seen in the running app on any OS: the message, the button, an install over the real program. The languages are checked off screen only (tests and their screenshots). The Intel half of the Mac app builds aws-lc cross-compiled, only in the release workflow.
+- Updating: the check, download and install were run against the real 1.0.2 release on Windows x64 (into a temp file, `--ignored` test, 2026-12-22). The fake-GitHub tests cover all three package layouts on Windows, and run on each CI platform. Not seen in the running app on any OS: the message, the button, an install over the real program. The settings window and the languages are checked off screen only (tests and their screenshots). The Intel half of the Mac app builds aws-lc cross-compiled, only in the release workflow.
 - Embedded color profiles are ignored and not written, so wide-gamut photos may look different. 16-bit images are reduced to 8 bits.
 - Japanese names can mix two font weights on a non-Japanese Windows. Arabic and Hebrew names run right to left, so the extension appears on the left.
 - The exe is unsigned (SmartScreen warning).

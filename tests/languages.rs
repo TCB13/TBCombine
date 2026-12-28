@@ -4,13 +4,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use eframe::egui::Rect;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable, by};
 use tbcombine::app::{App, WINDOW_SIZE};
-use tbcombine::language::{self, TRANSLATIONS, choose};
+use tbcombine::language::{self, LANGUAGES, TRANSLATIONS, choose};
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -128,6 +129,9 @@ fn the_first_preferred_language_with_a_translation_is_used() {
     }
 }
 
+/// The tests that show the interface, one at a time: they change the language.
+static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
 fn open_in(code: &str) -> Harness<'static, App> {
     language::set(code);
     let mut harness = Harness::builder().with_size(WINDOW_SIZE).build_eframe(|cc| App::new(&cc.egui_ctx));
@@ -152,7 +156,48 @@ fn placed(harness: &Harness<'_, App>) -> Vec<(Option<String>, Rect)> {
 }
 
 #[test]
+fn every_language_is_in_the_settings() {
+    let codes: BTreeSet<&str> = LANGUAGES.iter().map(|(code, _)| *code).collect();
+    let expected: BTreeSet<&str> = TRANSLATIONS.into_iter().chain(["en"]).collect();
+    assert_eq!(codes, expected);
+    assert_eq!(LANGUAGES[0].0, "en", "English first");
+}
+
+#[test]
+fn the_language_can_be_changed_in_the_settings() {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let mut harness = open_in("en");
+    harness.get_by_label("Settings").click();
+    steps(&mut harness);
+    harness.get_by_value("English").click();
+    steps(&mut harness);
+    harness.get_by_label("Deutsch").click();
+    steps(&mut harness);
+    assert_eq!(language::current(), "de");
+    // Everything at once, the settings included.
+    harness.get_by_label("Speichern / Exportieren");
+    harness.get_by_label("Schließen");
+    harness.get_by_value("Deutsch");
+    if let Some(dir) = std::env::var_os("TBCOMBINE_SCREENSHOTS") {
+        harness.render().expect("render").save(Path::new(&dir).join("language-settings.png")).unwrap();
+    }
+    harness.get_by_value("Deutsch").click();
+    steps(&mut harness);
+    harness.get_by_label("English").click();
+    steps(&mut harness);
+    harness.get_by_label("Save / Export");
+    language::set("en");
+}
+
+fn steps(harness: &mut Harness<'_, App>) {
+    for _ in 0..3 {
+        harness.step();
+    }
+}
+
+#[test]
 fn the_interface_is_shown_in_each_language() {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let harness = open_in("en");
     let english = harness.get_by_label("Add").rect();
     let english_right = placed(&harness).iter().map(|(_, rect)| rect.right()).fold(0.0, f32::max);
@@ -172,6 +217,14 @@ fn the_interface_is_shown_in_each_language() {
         let wider: Vec<_> = placed(&harness).into_iter().filter(|(_, rect)| rect.right() > english_right + 0.5).collect();
         assert!(wider.is_empty(), "{code}: wider than in English: {wider:#?}");
         assert_eq!(harness.get_by_label(&entries["Add"]).rect().left(), english.left(), "{code}: the side panel moved");
+
+        harness.get_by_label(&entries["Settings"]).click();
+        steps(&mut harness);
+        harness.get_by_label(&entries["Combine several images into one"]);
+        harness.get_by_label(&entries["Close"]);
+        if let Some(dir) = std::env::var_os("TBCOMBINE_SCREENSHOTS") {
+            harness.render().expect("render").save(Path::new(&dir).join(format!("settings-{code}.png"))).unwrap();
+        }
     }
     language::set("en");
 }
