@@ -17,7 +17,7 @@ TBCombine 1.0.3: a small desktop app that combines several images into one. Drop
 - `demo-images/` and `old-app/` are local only (git-ignored). Never change them, and never make the build or tests depend on them.
 - The README and other docs describe the app on its own terms, without comparing it to other apps.
 - Release packages: `TBCombine-1-0-3-<platform>.zip`, dashes not dots (`Win-x64`, `Win-arm64`, `macOS`; Linux is `.tar.gz`, `Linux-x64`).
-- GitHub Actions: official `actions/*` steps and the tools preinstalled on the runners only (rustup, gh). No third-party actions. Same setup as LoFloccus, except: no `cargo fmt --check`, branch `main`, project at the repo root.
+- GitHub Actions: official `actions/*` steps and the tools preinstalled on the runners only (rustup, gh). No third-party actions. Same setup as LoFloccus, except: no `cargo fmt --check`, branch `main`, project at the repo root, Linux built and tested in an `almalinux:9` container.
 
 ## Layout
 
@@ -52,6 +52,7 @@ packaging/windows/package.ps1   builds and zips (exe, LICENSE, Inter-OFL.txt); -
 packaging/macos/make-app.sh     .app + zip (same licence files in Resources); UNIVERSAL=1 = Apple silicon + Intel
 packaging/linux/package.sh      .tar.gz: program, install.sh, desktop file, icons, licences
 packaging/linux/install.sh      per-user install; finds the program next to itself (archive) or in target/release
+packaging/linux/check-glibc.sh  fails if the program needs a glibc newer than 2.34; CI and Release run it
 ```
 
 Stack: eframe/egui 0.38 (wgpu), egui-elegance 0.22 (library name `elegance`), image 0.25, fast_image_resize 6, cosmic-text 0.19 (captions), rfd 0.18 (dialogs), tempfile, self_update 1.4 (ureq; native-tls on Windows, rustls on macOS and Linux). Build: winresource. Update tests: flate2, sha2, tar, zip.
@@ -152,6 +153,7 @@ Threads answer through one mpsc channel, read in `App::poll`. Worker panics beco
 - native-tls on macOS (security-framework 3.7) always calls `SecTrustEvaluateWithError`, which exists from macOS 10.14. Rust links it as required, so on 10.13 the app would not start at all ("Symbol not found"), like 1.0.0 on 10.14. Hence rustls on macOS. Anything new that links Apple APIs can do this; check its minimum before adding it.
 - `self_update`'s `Update::is_update_available` reads the whole release list, pre-releases included; `check` calls `get_latest_release` instead.
 - `self_update`'s `rustls` feature builds aws-lc (C), so Windows uses native-tls instead.
+- A Linux program needs the glibc of the system it was built on, or a newer one. 1.0.0 to 1.0.3 were built against glibc 2.44 and fail at once on older systems ("version `GLIBC_2.44' not found"), which is nearly all of them. Hence the `almalinux:9` container and `check-glibc.sh`. Don't move to a newer image or a `latest` tag without choosing which systems to drop. A static musl build is no way out: winit and wgpu load the system's graphics and window libraries at run time.
 - Icons: every size is rendered from the SVG. Transparent pixels take the nearest color, so scaling leaves no dark rim.
 
 ## Later: reducing memory use
@@ -171,11 +173,11 @@ Separately, saving needs 4 bytes per canvas pixel, plus 3 without transparency (
 
 ## Not verified / open
 
-- macOS and Linux: the code compiles and all tests pass in CI (first run 2026-12-21, commit `808d5b8`: Windows x64 17 min, Windows ARM64 10, macOS arm64 9, Fedora 10; the UI tests work on the GPU-less runners). The app itself has never been run on a Mac or a Linux desktop.
+- macOS and Linux: the code compiles and all tests pass in CI (first run 2026-12-21, commit `808d5b8`: Windows x64 17 min, Windows ARM64 10, macOS arm64 9, Linux 10; the UI tests work on the GPU-less runners). The app itself has never been run on a Mac or a Linux desktop.
 - `release.yml` ran for the tag `1.0.0` (2026-12-21) and worked: every job passed (macOS universal 11.5 min, the slowest) and it created a draft release "TBCombine 1.0.0" with the four packages and `SHA256SUMS.txt`. Still untested: the packages on a real Mac (the Intel half of the universal app is cross-compiled and never run) and on a Linux desktop.
 - Releasing: set the version (Cargo.toml, Info.plist), push, then `git tag X.Y.Z && git push origin X.Y.Z` (just the number, no `v`; only such tags start the release). The tag must match both versions or the run stops. The release is a **draft** with `SHA256SUMS.txt`; publish it by hand. "Run workflow" on the Release page only builds (packages under the run's Artifacts, wrapped in a zip by GitHub).
 - Windows ARM64: built only by the `windows-11-arm` runner (CI and Release), never locally. Its runner image has an older Rust than `rust-version`, so every job installs current stable. Locally it would need `rustup target add aarch64-pc-windows-msvc` and the VS "MSVC ARM64 build tools".
-- Linux packages are built in a `fedora:latest` container, so they need a glibc as new as Fedora's.
+- Linux packages are built in an `almalinux:9` container (glibc 2.34, supported until 2032), so they start on Ubuntu 22.04, Debian 12, RHEL 9 and newer. Not yet run there.
 - Dropping files may not work on Linux under Wayland; Add is the fallback.
 - Not tested automatically: dropping from Explorer, and the Add and Save dialogs.
 - Updating: the check, download and install were run against the real 1.0.2 release on Windows x64 (into a temp file, `--ignored` test, 2026-12-22). The fake-GitHub tests cover all three package layouts on Windows, and run on each CI platform. Not seen in the running app on any OS: the message, the button, an install over the real program. The Intel half of the Mac app builds aws-lc cross-compiled, only in the release workflow.

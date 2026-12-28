@@ -1,4 +1,4 @@
-# Checks every push to main and every pull request on Windows, macOS and Linux (Fedora).
+# Checks every push to main and every pull request on Windows, macOS and Linux (AlmaLinux 9).
 # No `cargo fmt --check`: the code is not formatted by rustfmt (see AGENTS.md).
 name: CI
 
@@ -49,16 +49,19 @@ jobs:
         if: runner.os == 'macOS'
         run: sh packaging/macos/check-links.sh target/debug/TBCombine
 
+  # The same system as the release build (glibc 2.34, the oldest the Linux
+  # package supports).
   linux:
-    name: Linux (Fedora)
+    name: Linux (AlmaLinux 9)
     runs-on: ubuntu-latest
-    container: fedora:latest
+    container: almalinux:9
     steps:
       # Compiler and linker, plus a software Vulkan/OpenGL driver for the
-      # off-screen window tests (the runners have no GPU).
+      # off-screen window tests (the runners have no GPU). --allowerasing lets
+      # curl replace the image's curl-minimal.
       - name: Install the build tools
         run: >
-          dnf install -y gcc pkgconf-pkg-config curl git tar gzip
+          dnf install -y --allowerasing gcc pkgconf-pkg-config curl git tar gzip
           mesa-vulkan-drivers vulkan-loader mesa-dri-drivers mesa-libEGL
       - uses: actions/checkout@v7
       - name: Install the current stable Rust
@@ -69,3 +72,6 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
       - name: Tests
         run: cargo test
+      # The tests built the program too.
+      - name: Runs on glibc 2.34
+        run: sh packaging/linux/check-glibc.sh target/debug/TBCombine

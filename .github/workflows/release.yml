@@ -82,14 +82,18 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # A Linux program runs only on the glibc it was built with or a newer one.
+  # AlmaLinux 9 has glibc 2.34, so the package starts on Ubuntu 22.04,
+  # Debian 12, RHEL 9 and everything newer.
   linux:
-    name: Linux x64 (Fedora)
+    name: Linux x64 (AlmaLinux 9)
     needs: version
     runs-on: ubuntu-latest
-    container: fedora:latest
+    container: almalinux:9
     steps:
+      # --allowerasing lets curl replace the image's curl-minimal.
       - name: Install the build tools
-        run: dnf install -y gcc pkgconf-pkg-config curl git tar gzip
+        run: dnf install -y --allowerasing gcc pkgconf-pkg-config curl git tar gzip
       - uses: actions/checkout@v7
       - name: Install the current stable Rust
         run: |
@@ -97,6 +101,8 @@ jobs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: Build and pack
         run: sh packaging/linux/package.sh
+      - name: Runs on glibc 2.34
+        run: sh packaging/linux/check-glibc.sh target/release/TBCombine
       - uses: actions/upload-artifact@v7
         with:
           name: Linux-x64
