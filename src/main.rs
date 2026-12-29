@@ -2,6 +2,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use eframe::egui::{IconData, ViewportBuilder};
+use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup};
+use eframe::wgpu::InstanceFlags;
 use tbcombine::app::App;
 use tbcombine::update::{self, Updater};
 
@@ -26,6 +28,7 @@ fn main() -> eframe::Result {
             .with_min_inner_size([760.0, 480.0]),
         // On the primary monitor.
         centered: true,
+        wgpu_options: wgpu_options(),
         ..Default::default()
     };
     eframe::run_native(
@@ -43,6 +46,23 @@ fn main() -> eframe::Result {
     )
 }
 
+/// The graphics setup. On Intel Macs, without wgpu's checks of indirect
+/// drawing: they are compute shaders built at start, and the Metal compiler of
+/// older Intel graphics (HD 4000, HD 5000...) aborts on any compute shader
+/// (`air.max_work_group_size`), so the window never opened. TBCombine draws
+/// nothing indirectly, so the checks had nothing to do.
+/// `WGPU_VALIDATION_INDIRECT_CALL=1` turns them back on.
+fn wgpu_options() -> WgpuConfiguration {
+    let mut options = WgpuConfiguration::default();
+    if cfg!(all(target_os = "macos", target_arch = "x86_64"))
+        && let WgpuSetup::CreateNew(setup) = &mut options.wgpu_setup
+    {
+        let flags = &mut setup.instance_descriptor.flags;
+        *flags = flags.difference(InstanceFlags::VALIDATION_INDIRECT_CALL).with_env();
+    }
+    options
+}
+
 fn icon() -> IconData {
     let image = image::load_from_memory(ICON).expect("the built-in icon is a valid PNG").into_rgba8();
     IconData { width: image.width(), height: image.height(), rgba: image.into_raw() }
@@ -55,5 +75,17 @@ mod tests {
         let icon = super::icon();
         assert_eq!(icon.width, icon.height);
         assert!(icon.rgba.chunks(4).any(|pixel| pixel[3] == 255));
+    }
+
+    #[test]
+    fn indirect_drawing_checks_are_left_out_only_on_intel_macs() {
+        let eframe::egui_wgpu::WgpuSetup::CreateNew(setup) = super::wgpu_options().wgpu_setup else {
+            panic!("eframe creates its own graphics setup");
+        };
+        let checks = setup.instance_descriptor.flags.contains(super::InstanceFlags::VALIDATION_INDIRECT_CALL);
+        let intel_mac = cfg!(all(target_os = "macos", target_arch = "x86_64"));
+        if std::env::var_os("WGPU_VALIDATION_INDIRECT_CALL").is_none() {
+            assert_eq!(checks, !intel_mac);
+        }
     }
 }
