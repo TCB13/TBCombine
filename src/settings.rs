@@ -1,7 +1,7 @@
-//! The settings kept between sessions: the theme and the language. They live
-//! in `tbcombine-settings.ini` in the user's settings folder or, in portable
-//! mode, next to the program, which wins when it is there. Same places and
-//! behaviour as LoFloccus.
+//! The settings kept between sessions: the theme, the language, the output
+//! format and the JPG quality. They live in `tbcombine-settings.ini` in the
+//! user's settings folder or, in portable mode, next to the program, which
+//! wins when it is there. Same places and behaviour as LoFloccus.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -17,6 +17,11 @@ pub const FILE_NAME: &str = "tbcombine-settings.ini";
 pub const THEME: &str = "theme";
 /// `system`, or a code from `language::LANGUAGES`.
 pub const LANGUAGE: &str = "language";
+/// `automatic`, or a format by its extension in `io::FORMATS` (`jpg`, `png`,
+/// `gif`, `bmp`, `tiff`, `webp`).
+pub const OUTPUT_FORMAT: &str = "outputformat";
+/// 1 to 100.
+pub const JPG_QUALITY: &str = "jpgquality";
 /// Says where the file is, for whoever opens it: `true` next to the program.
 pub const PORTABLE_MODE: &str = "portablemode";
 

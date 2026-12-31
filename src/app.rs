@@ -60,6 +60,22 @@ const THEMES: [(ThemePreference, &str); 3] =
     [(ThemePreference::System, "system"), (ThemePreference::Light, "light"), (ThemePreference::Dark, "dark")];
 /// Following the system, for the theme and the language.
 const SYSTEM: &str = "system";
+/// The output format when it follows the images.
+const AUTOMATIC: &str = "automatic";
+
+/// How the settings file names an output format: `automatic`, or its extension.
+fn format_name(format: Option<ImageFormat>) -> &'static str {
+    format.map_or(AUTOMATIC, |format| io::format_info(format).1[0])
+}
+
+/// The output format a name in the settings file stands for; `None` if it is
+/// not one (then the setting is ignored).
+fn format_named(name: &str) -> Option<Option<ImageFormat>> {
+    if name.eq_ignore_ascii_case(AUTOMATIC) {
+        return Some(None);
+    }
+    io::FORMATS.iter().find(|f| f.2.iter().any(|e| e.eq_ignore_ascii_case(name))).map(|f| Some(f.0))
+}
 
 /// Where copied images go: the system clipboard, unless a test replaces it.
 type Clipboard = Arc<dyn Fn(RgbaImage) -> Result<(), String> + Send + Sync>;
@@ -156,9 +172,13 @@ pub struct App {
     pub(crate) installed_update: Option<String>,
 
     pub(crate) settings_open: bool,
-    /// Where the theme and language are kept. Set by `keep_settings`, which
-    /// the program calls at every start; tests that don't call it save nothing.
+    /// Where the theme, language, output format and JPG quality are kept. Set
+    /// by `keep_settings`, which the program calls at every start; tests that
+    /// don't call it save nothing.
     settings: Option<Store>,
+    /// The output format and JPG quality as last read or saved, to tell when
+    /// they change.
+    saved_output: (Option<ImageFormat>, u8),
     /// The language chosen in the settings; `None` follows the system's.
     pub(crate) language: Option<&'static str>,
 }
@@ -197,13 +217,14 @@ impl App {
             installed_update: None,
             settings_open: false,
             settings: None,
+            saved_output: (None, io::DEFAULT_JPEG_QUALITY),
             language: None,
         }
     }
 
-    /// Uses the theme and language saved in the settings file, and keeps them
-    /// there from now on. A file that cannot be read is left as it is: a
-    /// notice says so, and nothing is saved this time.
+    /// Uses the theme, language, output format and JPG quality saved in the
+    /// settings file, and keeps them there from now on. A file that cannot be
+    /// read is left as it is: a notice says so, and nothing is saved this time.
     pub fn keep_settings(&mut self, locations: Locations) {
         let store = match Store::open(locations) {
             Ok(store) => store,
@@ -222,7 +243,34 @@ impl App {
             language::set(code);
             self.language = Some(code);
         }
+        if let Some(format) = store.get(settings::OUTPUT_FORMAT).and_then(format_named) {
+            self.chosen_format = format;
+        }
+        let quality = store.get(settings::JPG_QUALITY).and_then(|q| q.trim().parse::<u8>().ok());
+        if let Some(quality) = quality.filter(|q| (1..=100).contains(q)) {
+            self.jpeg_quality = quality;
+        }
+        self.saved_output = (self.chosen_format, self.jpeg_quality);
         self.settings = Some(store);
+    }
+
+    /// Saves the output format and JPG quality when they differ from the
+    /// file's, after a change in the side panel or Reset settings. Called every
+    /// frame; it waits while a mouse button is down, so dragging the quality
+    /// writes the file once, when it is let go.
+    pub(crate) fn remember_output(&mut self) {
+        if self.settings.is_none() || self.ctx.input(|i| i.pointer.any_down()) {
+            return;
+        }
+        let (format, quality) = self.saved_output;
+        // Updated first: a save that fails says so once, not every frame.
+        self.saved_output = (self.chosen_format, self.jpeg_quality);
+        if self.chosen_format != format {
+            self.remember(settings::OUTPUT_FORMAT, format_name(self.chosen_format));
+        }
+        if self.jpeg_quality != quality {
+            self.remember(settings::JPG_QUALITY, &self.jpeg_quality.to_string());
+        }
     }
 
     /// System, Light or Dark, from now on and at the next start.

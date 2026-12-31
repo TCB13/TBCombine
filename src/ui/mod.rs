@@ -143,6 +143,7 @@ impl eframe::App for App {
             let height = self.save_button(ui, frame);
             ui.data_mut(|d| d.insert_temp(save_id, height));
         });
+        self.remember_output();
         egui::Panel::top("thumbnails").resizable(false).show(ui, |ui| self.thumbnail_strip(ui));
         egui::CentralPanel::default().show(ui, |ui| self.preview_area(ui));
 

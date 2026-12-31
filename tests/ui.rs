@@ -574,6 +574,44 @@ fn the_theme_is_kept_for_the_next_start() {
 }
 
 #[test]
+fn the_output_format_and_jpg_quality_are_kept_for_the_next_start() {
+    let (_root, locations) = temporary_settings();
+    let mut harness = open_keeping(&locations);
+    harness.get_by_value("Automatic (PNG)").click();
+    settle(&mut harness);
+    click(&mut harness, "JPG");
+    harness.get_by_label("JPG quality").click();
+    settle(&mut harness);
+    harness.get_by_label("JPG quality").type_text("80");
+    harness.key_press(Key::Enter);
+    settle(&mut harness);
+    let file = saved(&locations.local);
+    assert!(file.contains("outputformat=jpg") && file.contains("jpgquality=80"), "{file}");
+    drop(harness);
+
+    let mut harness = open_keeping(&locations);
+    assert_eq!(harness.state().output_format(), ImageFormat::Jpeg);
+    harness.get_by_value("JPG");
+    assert_eq!(harness.get_by_label("JPG quality").accesskit_node().numeric_value(), Some(80.0));
+    // Reset settings brings back the defaults, and they are kept too.
+    click(&mut harness, "Reset settings");
+    let file = saved(&locations.local);
+    assert!(file.contains("outputformat=automatic") && file.contains("jpgquality=100"), "{file}");
+}
+
+#[test]
+fn output_settings_written_by_hand_are_read_with_care() {
+    let (_root, locations) = temporary_settings();
+    std::fs::create_dir_all(locations.local.parent().unwrap()).unwrap();
+    let by_hand = "[General]\noutputformat=WEBP\njpgquality=250\n";
+    std::fs::write(&locations.local, by_hand).unwrap();
+    let harness = open_keeping(&locations);
+    assert_eq!(harness.state().output_format(), ImageFormat::WebP, "any case");
+    assert_eq!(harness.get_by_label("JPG quality").accesskit_node().numeric_value(), Some(100.0), "out of range: the default");
+    assert_eq!(saved(&locations.local), by_hand, "nothing is written until a setting changes");
+}
+
+#[test]
 fn portable_mode_moves_the_settings_next_to_the_program() {
     let (_root, locations) = temporary_settings();
     let portable = locations.portable.clone().unwrap();

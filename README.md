@@ -76,7 +76,7 @@ By default, the result is saved in the most common format among the images you a
 
 ## Settings
 
-The appearance and language you choose in the settings (the gear at the bottom right) are kept for the next time. They are saved in `tbcombine-settings.ini`, in this folder:
+The appearance and language you choose in the settings (the gear at the bottom right), and the output format and JPG quality, are kept for the next time. They are saved in `tbcombine-settings.ini`, in this folder:
 
 | System | Folder |
 |---|---|
@@ -86,7 +86,7 @@ The appearance and language you choose in the settings (the gear at the bottom r
 
 With **Portable mode** ticked, the file is next to the program instead (on macOS, next to `TBCombine.app`), so the settings go wherever the program goes, a USB drive for example. Whenever that file is there, it is the one used. Portable mode is not available when the Mac app is installed in Applications.
 
-The options on the right start from their defaults every time.
+The other options on the right start from their defaults every time.
 
 ## Build from source
 
@@ -94,7 +94,7 @@ The options on the right start from their defaults every time.
 2. Run `cargo build --release` in the project folder
 3. The program is `target/release/TBCombine` (`TBCombine.exe` on Windows)
 
-To package it (the version in the zip names uses dashes, as in `TBCombine-1-2-1-Win-x64.zip`):
+To package it (the version in the zip names uses dashes, as in `TBCombine-1-2-2-Win-x64.zip`):
 
 - **Windows**: `powershell -ExecutionPolicy Bypass -File packaging\windows\package.ps1` makes `target\release\TBCombine-<version>-Win-x64.zip`. Add `-Arch arm64` for ARM, or `-Arch all` for both. ARM needs `rustup target add aarch64-pc-windows-msvc` and the "MSVC ARM64 build tools" from the Visual Studio Installer
 - **macOS**: `sh packaging/macos/make-app.sh` makes `target/release/TBCombine.app` and `target/release/TBCombine-<version>-macOS.zip`. With `UNIVERSAL=1` it makes one app for Apple silicon and Intel Macs (needs `rustup target add aarch64-apple-darwin x86_64-apple-darwin`)
