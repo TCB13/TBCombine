@@ -13,7 +13,7 @@ use std::task::{self, Poll, Wake, Waker};
 
 use eframe::egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily};
 use eframe::egui::style::ScrollStyle;
-use eframe::egui::{self, Align2, Color32, FontData, FontFamily, FontId, Key, KeyboardShortcut, Modifiers};
+use eframe::egui::{self, Align2, Color32, FontData, FontFamily, FontId, Key, KeyboardShortcut, Modifiers, vec2};
 use elegance::{Accent, Button, Theme};
 use rust_i18n::t;
 
@@ -267,16 +267,22 @@ impl App {
         ui.style_mut().override_text_style = Some(egui::TextStyle::Small);
         ui.horizontal(|ui| {
             let label = ui.label(t!("Zoom"));
-            // Rounded first, so the slider reports only changes made by the user.
+            // Rounded first, so the controls report only changes made by the user.
             let mut percent = (self.zoom * 100.0).round().clamp(1.0, 400.0);
-            let slider = egui::Slider::new(&mut percent, 1.0..=400.0).logarithmic(true).max_decimals(0).suffix("%");
             // Elegance's sliders can't be logarithmic. This stock one draws its
             // track in the input color, which vanishes on the dark panel.
             let track = Theme::current(ui.ctx()).palette.border;
             let changed = ui.scope(|ui| {
                 ui.visuals_mut().widgets.inactive.bg_fill = track;
-                ui.add(slider).labelled_by(label.id).changed()
+                let slider = egui::Slider::new(&mut percent, 1.0..=400.0).logarithmic(true).show_value(false);
+                let slid = ui.add(slider).labelled_by(label.id).changed();
+                // Fixed size, so neither the number nor typing in it moves anything; the unit beside it.
+                let field = egui::DragValue::new(&mut percent).range(1.0..=400.0).max_decimals(0);
+                let field = field.min_size(zoom_box_size(ui)).update_while_editing(false);
+                let typed = ui.add(field).labelled_by(label.id).changed();
+                slid || typed
             });
+            ui.label("%");
             if changed.inner {
                 self.zoom = percent / 100.0;
                 self.fit = false;
@@ -375,6 +381,22 @@ fn button_width(ui: &egui::Ui, name: &str) -> f32 {
     let font = FontId::proportional(size.font_size(&theme));
     let text = ui.painter().layout_no_wrap(name.to_owned(), font, Color32::PLACEHOLDER);
     text.size().x + 2.0 * size.padding(&theme).x
+}
+
+/// The zoom's number box, the same size shown and while typing in it.
+/// Wide enough for any zoom from 1 to 400 (three of the widest digit, in the
+/// box's font) plus its padding and the text cursor, so it keeps its width as
+/// the number grows. As high as egui makes it while typing: shown, the text's
+/// height is rounded to whole pixels; while typing, the font's row height is
+/// not, and the box grew by a fraction of a pixel, moving the whole bar.
+fn zoom_box_size(ui: &egui::Ui) -> egui::Vec2 {
+    let font = ui.style().drag_value_text_style.resolve(ui.style());
+    let digit = |d: char| ui.painter().layout_no_wrap(d.to_string(), font.clone(), Color32::PLACEHOLDER).size().x;
+    let widest = ('0'..='9').map(digit).fold(0.0, f32::max);
+    let spacing = ui.spacing();
+    let width = (3.0 * widest + 2.0 * spacing.button_padding.x).ceil() + 2.0;
+    let typing = ui.fonts_mut(|f| f.row_height(&font)) + spacing.extra_text_line_spacing + 2.0 * spacing.button_padding.y;
+    vec2(width, typing.max(spacing.interact_size.y))
 }
 
 /// For an elegance Select: at least as high when open as when closed. Open or

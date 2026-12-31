@@ -7,10 +7,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
+use eframe::egui::accesskit::Role;
 use eframe::egui::{CursorIcon, DroppedFile, Event, Key, Modifiers, Rect, Shape, Theme, ThemePreference, pos2, vec2};
 use egui_kittest::Harness;
 use image::{ImageFormat, Rgb, RgbImage};
-use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::kittest::{NodeT, Queryable, by};
 use tbcombine::app::{App, WINDOW_SIZE};
 use tbcombine::io::load;
 use tbcombine::model::{Mode, Options, Sizing};
@@ -282,6 +283,47 @@ fn preview_rect(harness: &Harness<'_, App>) -> Rect {
         .map(|s| s.shape.visual_bounding_rect())
         .max_by(|a, b| a.area().total_cmp(&b.area()))
         .expect("a preview")
+}
+
+#[test]
+fn zoom_box_keeps_its_width() {
+    let mut harness = open();
+    drop_files(&mut harness, demo());
+    harness.hover_at(preview_rect(&harness).center());
+    settle(&mut harness);
+    let zoom_box = |harness: &Harness<'_, App>| harness.get(by().label("Zoom").role(Role::SpinButton)).rect();
+    let width = zoom_box(&harness).width();
+    // From the smallest the box shows to the largest the zoom allows.
+    for (change, shown) in [(0.000_1, 1.0), (100.0, 10.0), (10.0, 100.0), (1000.0, 400.0)] {
+        harness.event(Event::Zoom(change));
+        settle(&mut harness);
+        let node = harness.get(by().label("Zoom").role(Role::SpinButton));
+        assert_eq!(node.accesskit_node().numeric_value(), Some(shown));
+        let rect = node.rect();
+        assert_eq!(rect.width(), width, "the box changed width at {shown}%");
+        // The status bar's unit, not JPG quality's.
+        let unit = harness.get_all_by_label("%").map(|n| n.rect()).find(|u| rect.y_range().contains(u.center().y));
+        assert!(unit.is_some_and(|u| rect.right() <= u.left()), "the unit is beside the box, outside it");
+    }
+    screenshot(&mut harness, "21-zoom-400.png");
+}
+
+#[test]
+fn typing_a_zoom_moves_nothing() {
+    let mut harness = open();
+    drop_files(&mut harness, demo());
+    let zoom_box = || by().label("Zoom").role(Role::SpinButton);
+    let places = |harness: &Harness<'_, App>| {
+        let rect = |label: &str| harness.get_by_label(label).rect();
+        let label = harness.get(by().label("Zoom").role(Role::Label)).rect();
+        (harness.get(zoom_box()).rect(), label, rect("Fit"), rect("Save / Export"))
+    };
+    let before = places(&harness);
+    harness.get(zoom_box()).click();
+    settle(&mut harness);
+    assert!(harness.get(zoom_box()).accesskit_node().is_focused(), "typing into the box");
+    screenshot(&mut harness, "22-zoom-typing.png");
+    assert_eq!(places(&harness), before, "(box, Zoom, Fit, Save) moved while typing");
 }
 
 #[test]
