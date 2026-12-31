@@ -17,7 +17,7 @@ impl App {
         ui.set_min_height(CELL + 14.0);
         if self.entries.is_empty() {
             let formats = "JPG, PNG, GIF, BMP, TIFF, WebP";
-            ui.centered_and_justified(|ui| ui.label(t!("Drop images here (%{formats})", formats = formats)));
+            ui.centered_and_justified(|ui| ui.label(t!("Drop images here (%{formats}).", formats = formats)));
             return;
         }
         ui.add_space(4.0);

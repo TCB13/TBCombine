@@ -9,7 +9,7 @@
 "Clear all": "Rimuovi tutto"
 "Remove %{name}": "Rimuovi %{name}"
 "Drag to reorder": "Trascina per riordinare"
-"Drop images here (%{formats})": "Trascina qui le immagini (%{formats})"
+"Drop images here (%{formats}).": "Trascina qui le immagini (%{formats})."
 "Drop images to add them": "Rilascia le immagini per aggiungerle"
 "Save / Export": "Salva / Esporta"
 "Copy to Clipboard": "Copia negli appunti"

@@ -9,7 +9,7 @@
 "Clear all": "Alle entfernen"
 "Remove %{name}": "%{name} entfernen"
 "Drag to reorder": "Zum Umsortieren ziehen"
-"Drop images here (%{formats})": "Bilder hier ablegen (%{formats})"
+"Drop images here (%{formats}).": "Bilder hier ablegen (%{formats})."
 "Drop images to add them": "Bilder ablegen, um sie hinzuzufügen"
 "Save / Export": "Speichern / Exportieren"
 "Copy to Clipboard": "In die Zwischenablage kopieren"

@@ -9,7 +9,7 @@
 "Clear all": "Αφαίρεση όλων"
 "Remove %{name}": "Αφαίρεση %{name}"
 "Drag to reorder": "Σύρετε για αναδιάταξη"
-"Drop images here (%{formats})": "Αφήστε εικόνες εδώ (%{formats})"
+"Drop images here (%{formats}).": "Αφήστε εικόνες εδώ (%{formats})."
 "Drop images to add them": "Αφήστε τις εικόνες για να προστεθούν"
 "Save / Export": "Αποθήκευση / Εξαγωγή"
 "Copy to Clipboard": "Αντιγραφή στο πρόχειρο"
