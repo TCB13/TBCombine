@@ -109,7 +109,7 @@
 # Updates
 "Update available": "Mise à jour disponible"
 "TBCombine %{version} is available. You have %{current}.": "TBCombine %{version} est disponible. Vous avez la version %{current}."
-"It is installed in the background and used the next time you open TBCombine.": "Elle s'installe en arrière-plan et sera utilisée la prochaine fois que vous ouvrirez TBCombine."
+"After the update, restart TBCombine to use the new version.": "Après la mise à jour, redémarrez TBCombine pour utiliser la nouvelle version."
 "Update Now": "Mettre à jour"
 "Later": "Plus tard"
 "Updating...": "Mise à jour..."

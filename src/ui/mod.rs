@@ -326,11 +326,11 @@ impl App {
             self.offering_update = false;
             return;
         };
-        let modal = egui::Modal::new(egui::Id::unique("update offer")).show(ctx, |ui| {
+        let modal = egui::Modal::new(egui::Id::unique("update offer")).frame(dialog_frame(ctx)).show(ctx, |ui| {
             ui.set_max_width(460.0);
             ui.heading(t!("Update available"));
             ui.label(t!("TBCombine %{version} is available. You have %{current}.", version = version, current = VERSION));
-            ui.label(t!("It is installed in the background and used the next time you open TBCombine."));
+            ui.label(t!("After the update, restart TBCombine to use the new version."));
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 let install = ui.add(Button::new(t!("Update Now")).accent(Accent::Blue).min_width(80.0)).clicked();
@@ -350,7 +350,7 @@ impl App {
 
     fn show_notice(&mut self, ctx: &egui::Context) {
         let Some(notice) = &self.notice else { return };
-        let modal = egui::Modal::new(egui::Id::unique("notice")).show(ctx, |ui| {
+        let modal = egui::Modal::new(egui::Id::unique("notice")).frame(dialog_frame(ctx)).show(ctx, |ui| {
             ui.set_max_width(460.0);
             ui.heading(notice.title.as_str());
             egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
@@ -365,6 +365,13 @@ impl App {
             self.notice = None;
         }
     }
+}
+
+/// The frame of the update offer and of notices: egui's popup frame with the
+/// settings window's padding. egui's own (the theme's 6 px menu margin) put
+/// the text against the border.
+fn dialog_frame(ctx: &egui::Context) -> egui::Frame {
+    egui::Frame::popup(&ctx.global_style()).inner_margin(Theme::current(ctx).card_padding)
 }
 
 /// How wide an elegance button with this name is, measured as elegance does.

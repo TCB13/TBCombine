@@ -109,7 +109,7 @@
 # Updates
 "Update available": "Διαθέσιμη ενημέρωση"
 "TBCombine %{version} is available. You have %{current}.": "Το TBCombine %{version} είναι διαθέσιμο. Έχετε την έκδοση %{current}."
-"It is installed in the background and used the next time you open TBCombine.": "Εγκαθίσταται στο παρασκήνιο και χρησιμοποιείται την επόμενη φορά που θα ανοίξετε το TBCombine."
+"After the update, restart TBCombine to use the new version.": "Μετά την ενημέρωση, επανεκκινήστε το TBCombine για να χρησιμοποιήσετε τη νέα έκδοση."
 "Update Now": "Ενημέρωση τώρα"
 "Later": "Αργότερα"
 "Updating...": "Ενημέρωση..."
