@@ -1,6 +1,6 @@
 [package]
 name = "tbcombine"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2024"
 rust-version = "1.95"
 authors = ["TCB13"]
@@ -16,6 +16,8 @@ path = "src/main.rs"
 # Copy to Clipboard. The same library and features eframe uses for text.
 arboard = { version = "3.7.0", default-features = false, features = ["image-data"] }
 cosmic-text = "0.19.0"
+# The user's settings folder, for tbcombine-settings.ini.
+dirs = "7.0.0"
 eframe = "0.38"
 # The widgets and the paired dark and light themes.
 egui-elegance = "0.22.0"

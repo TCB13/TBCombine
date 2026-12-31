@@ -4,7 +4,7 @@ Read this instead of exploring. Open source files only for the part you're chang
 
 ## What this is
 
-TBCombine 1.1.0: a small desktop app that combines several images into one. Drop photos in, arrange them (Vertical, Horizontal, Grid), check the live preview, save as JPG, PNG, GIF, BMP, TIFF or WebP, or copy to the clipboard. Looks for a newer release at every start and installs it on request. In English, Portuguese (Portugal), Spanish (Spain), French, Italian, German and Greek, following the system's language. A settings window (gear in the status bar) switches the theme and the language and checks for updates. Single Rust binary (egui window). Targets Windows (x64, ARM64), macOS, Linux.
+TBCombine 1.2.0: a small desktop app that combines several images into one. Drop photos in, arrange them (Vertical, Horizontal, Grid), check the live preview, save as JPG, PNG, GIF, BMP, TIFF or WebP, or copy to the clipboard. Looks for a newer release at every start and installs it on request. In English, Portuguese (Portugal), Spanish (Spain), French, Italian, German and Greek, following the system's language. A settings window (gear in the status bar) switches the theme and the language, which are kept between sessions in `tbcombine-settings.ini` (in the user's settings folder, or next to the program in portable mode), and checks for updates. Single Rust binary (egui window). Targets Windows (x64, ARM64), macOS, Linux.
 
 ## Rules from the maintainer
 
@@ -16,7 +16,7 @@ TBCombine 1.1.0: a small desktop app that combines several images into one. Drop
 - Commit messages never mention the version change: no "and move to version 1.0.1", "Version 1.0.1 in Cargo.toml...", "bump to ..." or similar, in the title or the body. Describe what changed in the app; the tag records the version.
 - `demo-images/` and `old-app/` are local only (git-ignored). Never change them, and never make the build or tests depend on them.
 - The README and other docs describe the app on its own terms, without comparing it to other apps.
-- Release packages: `TBCombine-1-1-0-<platform>.zip`, dashes not dots (`Win-x64`, `Win-arm64`, `macOS`; Linux is `.tar.gz`, `Linux-x64`).
+- Release packages: `TBCombine-1-2-0-<platform>.zip`, dashes not dots (`Win-x64`, `Win-arm64`, `macOS`; Linux is `.tar.gz`, `Linux-x64`).
 - GitHub Actions: official `actions/*` steps and the tools preinstalled on the runners only (rustup, gh). No third-party actions. Same setup as LoFloccus, except: no `cargo fmt --check`, branch `main`, project at the repo root, Linux built and tested in an `almalinux:9` container.
 
 ## Layout
@@ -41,7 +41,8 @@ src/update.rs             check GitHub for a newer release and install it (self_
 src/ui/mod.rs             theme and font, window frame, buttons, file dialogs, status bar, update offer, shortcuts
 src/ui/options.rs         side panel sections (elegance cards)
 src/ui/preview.rs         zoom, drag to pan, transparency checkerboard
-src/ui/settings.rs        the settings window (logo, theme, language, updates) and the gear that opens it
+src/settings.rs           tbcombine-settings.ini: where it is, portable mode, atomic writes (from LoFloccus)
+src/ui/settings.rs        the settings window (logo, theme, language, settings file, updates) and the gear that opens it
 src/ui/thumbnails.rs      strip at the top, drag to reorder
 tests/languages.rs        every text translated, placeholders kept, language choice, every language on screen (own program: the language is global)
 tests/layout.rs           canvas sizes and positions
@@ -59,7 +60,7 @@ packaging/linux/install.sh      per-user install; finds the program next to itse
 packaging/linux/check-glibc.sh  fails if the program needs a glibc newer than 2.34; CI and Release run it
 ```
 
-Stack: eframe/egui 0.38 (wgpu), egui-elegance 0.22 (library name `elegance`), image 0.25, fast_image_resize 6, cosmic-text 0.19 (captions), rfd 0.18 (dialogs), arboard 3.7 (Copy to Clipboard; the same version and features eframe uses), rust-i18n 4.2 and sys-locale 0.3 (languages), tempfile, self_update 1.4 (ureq; native-tls on Windows, rustls on macOS and Linux). Build: winresource. Update tests: flate2, sha2, tar, zip.
+Stack: eframe/egui 0.38 (wgpu), egui-elegance 0.22 (library name `elegance`), image 0.25, fast_image_resize 6, cosmic-text 0.19 (captions), rfd 0.18 (dialogs), arboard 3.7 (Copy to Clipboard; the same version and features eframe uses), rust-i18n 4.2 and sys-locale 0.3 (languages), dirs 7 (settings folder), tempfile, self_update 1.4 (ureq; native-tls on Windows, rustls on macOS and Linux). Build: winresource. Update tests: flate2, sha2, tar, zip.
 
 ## Commands
 
@@ -129,14 +130,21 @@ Threads answer through one mpsc channel, read in `App::poll`. Worker panics beco
 - Options that don't apply are disabled, not hidden. Units (px, %) are beside the input boxes, not inside.
 - "Reset settings" restores every option, including output format and JPG quality; photos and zoom stay.
 - The window opens just high enough for the whole side panel, Save included (`WINDOW_SIZE` in `src/app.rs`). A test fails if options are added or removed without adjusting it.
-- Settings are never kept between sessions, the theme and the language included (eframe's `persistence` feature is off): each start follows the system again.
-- Settings window (`ui/settings.rs`, an elegance Modal opened by the gear): the logo (icon-256.png, scaled once to the screen's pixels) and "TBCombine" centered, "Combine several images into one" below, then Theme, Language (each named in itself, applies at once), Updates (one button: Check for Updates, or Update Now while a newer release is known; the line below says what was found), Close. Shortcuts wait while it is open; a notice opens on top of it.
+- Only the theme and the language are kept between sessions (see **Settings** below). The side panel's options, the photos, the zoom and the window's size start afresh every time (eframe's `persistence` feature is off).
+- Settings window (`ui/settings.rs`, an elegance Modal opened by the gear): the logo (icon-256.png, scaled once to the screen's pixels) and "TBCombine" centered, "Combine several images into one" below, then Theme, Language (System first, then each language named in itself; applies at once), Settings (the Portable mode checkbox; the file's path is not shown, by the maintainer's choice; "Settings are not saved." below it when there is no file to keep them in), Updates (one button: Check for Updates, or Update Now while a newer release is known; the line below says what was found), Close. Shortcuts wait while it is open; a notice opens on top of it.
 - The hand cursor and drag to pan appear only when the result is larger than the preview area. The preview's scroll bars are solid like the side panel's: shown whenever the result overflows, never in Fit.
 - Shortcuts: Ctrl/Cmd+S, Delete, Ctrl/Cmd+scroll.
 
-**Languages** (`language.rs`, `locales/`): rust-i18n; the code says `t!("Save / Export")` in English, and that text is the key in each `locales/<language>.yml`. English has no file (a missing key shows the text itself, with `%{...}` filled in). At start `main.rs` takes the first of the system's preferred languages (sys-locale) that has a translation, by language only (pt-BR gets pt-PT, es-MX es-ES); English first wins; otherwise English. Tests stay in English. `tests/languages.rs` fails if a text in `t!(...)` is missing from a file, a file has one the code no longer uses, or a placeholder differs. Text may be cut off in long translations; the layout must not grow (that test checks nothing reaches further right than in English). Messages from the system (file errors, network errors) stay in the system's language.
+**Settings** (`settings.rs`, `app.rs`, `ui/settings.rs`; replicated from LoFloccus, without its Qt escaping). Maintainer's choices: only the theme and the language are kept; the folder is named `TBCombine`; the file is `tbcombine-settings.ini` in both places, not `settings.ini` (unlike LoFloccus), which another program in the same folder (Downloads...) could own.
 
-**Updates** (`update.rs`, `app.rs`, `ui/mod.rs`, `ui/settings.rs`; same engine as LoFloccus). Maintainer's choices: always checks at every start (no setting, unlike LoFloccus's checkbox); when a newer release is found, a message ("Update available", **Update Now** / **Later**) and an **Update Now** button at the right of the status bar while it is available; no desktop notifications; **never restarts** (images and settings live only in memory): the new version is used the next time TBCombine opens; no release signing.
+- `tbcombine-settings.ini` in `%LOCALAPPDATA%\TBCombine\`, `~/Library/Preferences/TBCombine/`, `~/.config/TBCombine/` (`$XDG_CONFIG_HOME`), found with `dirs`. Section `[General]`, keys `theme` (`system`, `light`, `dark`), `language` (`system` or a code from `LANGUAGES`), `portablemode` (`true` when the file is next to the program; written for whoever reads it, never trusted). Unknown keys and sections are kept; comments are not.
+- Portable mode: the same file next to the program, located from the exe path (`update::running_program`), never the working directory. It wins whenever it is there. macOS: next to the `.app` (inside, an update would lose it); not offered under `/Applications` or `~/Applications` (greyed, hover text). Ticking it writes the new file, then removes the old one; if that fails nothing changes and a notice says why.
+- At start `main.rs` calls `App::keep_settings` before the first frame; tests make their App without it, so they never touch the real files (`Settings are not saved.`, Portable mode greyed). Nothing is written until a setting changes, then the whole file at once (temporary file, then rename).
+- A file that exists but cannot be read is never overwritten: a notice says so and nothing is saved that session. A failed save gets a notice too.
+
+**Languages** (`language.rs`, `locales/`): rust-i18n; the code says `t!("Save / Export")` in English, and that text is the key in each `locales/<language>.yml`. English has no file (a missing key shows the text itself, with `%{...}` filled in). At start `main.rs` takes the first of the system's preferred languages (sys-locale) that has a translation, by language only (pt-BR gets pt-PT, es-MX es-ES); English first wins; otherwise English. Then a language saved in the settings replaces it; System (`language=system`) keeps the system's. Tests stay in English. `tests/languages.rs` fails if a text in `t!(...)` is missing from a file, a file has one the code no longer uses, or a placeholder differs. Text may be cut off in long translations; the layout must not grow (that test checks nothing reaches further right than in English). Messages from the system (file errors, network errors) stay in the system's language.
+
+**Updates** (`update.rs`, `app.rs`, `ui/mod.rs`, `ui/settings.rs`; same engine as LoFloccus). Maintainer's choices: always checks at every start (no setting, unlike LoFloccus's checkbox); when a newer release is found, a message ("Update available", **Update Now** / **Later**) and an **Update Now** button at the right of the status bar while it is available; no desktop notifications; **never restarts** (the images and the side panel's options live only in memory): the new version is used the next time TBCombine opens; no release signing.
 
 - The check asks GitHub's `/releases/latest` (no drafts or pre-releases), once per start: `main.rs` calls `App::check_for_updates`, so tests make their App without it (the settings' button is then disabled). Failures are silent.
 - Check for Updates in the settings runs the same check again and says the result there: the latest version, the failure, or the newer release (then no message pops up; the button becomes Update Now). A version installed in this session is not offered again.
@@ -198,6 +206,7 @@ Separately, saving needs 4 bytes per canvas pixel, plus 3 without transparency (
 - Windows ARM64: built only by the `windows-11-arm` runner (CI and Release), never locally. Its runner image has an older Rust than `rust-version`, so every job installs current stable. Locally it would need `rustup target add aarch64-pc-windows-msvc` and the VS "MSVC ARM64 build tools".
 - Linux packages are built in an `almalinux:9` container (glibc 2.34, supported until 2032), so they start on Ubuntu 22.04, Debian 12, RHEL 9 and newer. Not yet run there.
 - Dropping files may not work on Linux under Wayland; Add is the fallback.
+- Settings file and portable mode: checked by tests (temporary folders) only, never in the running app; the real folders on macOS and Linux, and the Applications rule, have not been seen on those systems.
 - Older Intel Mac graphics (see Traps): the fix in `wgpu_options` has not been run on such a Mac. CI's macOS runner is Apple silicon, so there the Intel branch is only compiled, never run.
 - Not tested automatically: dropping from Explorer, the Add and Save dialogs, and the system clipboard. Copy to Clipboard has not been tried on macOS or Linux (arboard from a background thread; on X11 the copy lasts while TBCombine runs, longer only with a clipboard manager).
 - Updating: the check, download and install were run against the real 1.0.2 release on Windows x64 (into a temp file, `--ignored` test, 2026-12-22). The fake-GitHub tests cover all three package layouts on Windows, and run on each CI platform. Not seen in the running app on any OS: the message, the button, an install over the real program. The settings window and the languages are checked off screen only (tests and their screenshots). The Intel half of the Mac app builds aws-lc cross-compiled, only in the release workflow.

@@ -8,10 +8,12 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use eframe::egui::Rect;
+use eframe::egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable, by};
 use tbcombine::app::{App, WINDOW_SIZE};
 use tbcombine::language::{self, LANGUAGES, TRANSLATIONS, choose};
+use tbcombine::settings::{FILE_NAME, Locations};
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -169,7 +171,7 @@ fn the_language_can_be_changed_in_the_settings() {
     let mut harness = open_in("en");
     harness.get_by_label("Settings").click();
     steps(&mut harness);
-    harness.get_by_value("English").click();
+    harness.get_by_value("System").click();
     steps(&mut harness);
     harness.get_by_label("Deutsch").click();
     steps(&mut harness);
@@ -186,6 +188,41 @@ fn the_language_can_be_changed_in_the_settings() {
     harness.get_by_label("English").click();
     steps(&mut harness);
     harness.get_by_label("Save / Export");
+    language::set("en");
+}
+
+#[test]
+fn the_language_is_kept_for_the_next_start() {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let root = tempfile::tempdir().unwrap();
+    let locations = Locations { local: root.path().join(FILE_NAME), portable: None };
+    let saved = || std::fs::read_to_string(&locations.local).unwrap();
+    let mut harness = open_in("en");
+    harness.state_mut().keep_settings(locations.clone());
+    harness.get_by_label("Settings").click();
+    steps(&mut harness);
+    harness.get_by_value("System").click();
+    steps(&mut harness);
+    harness.get_by_label("Deutsch").click();
+    steps(&mut harness);
+    assert!(saved().contains("language=de"), "{}", saved());
+    drop(harness);
+
+    // The program starts in the system's language, then reads the file.
+    let mut harness = open_in("en");
+    harness.state_mut().keep_settings(locations.clone());
+    steps(&mut harness);
+    assert_eq!(language::current(), "de");
+    harness.get_by_label("Speichern / Exportieren");
+    harness.get_by_label("Einstellungen").click();
+    steps(&mut harness);
+    harness.get_by_value("Deutsch").click();
+    steps(&mut harness);
+    // The list's System, not the theme's.
+    harness.get(by().label("System").role(Role::Button)).click();
+    steps(&mut harness);
+    assert!(saved().contains("language=system"), "{}", saved());
+    assert_eq!(language::current(), language::system());
     language::set("en");
 }
 

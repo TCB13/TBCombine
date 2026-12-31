@@ -7,15 +7,17 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread::{self, JoinHandle};
 
-use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions};
+use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions, ThemePreference};
 use image::{ImageFormat, RgbaImage, imageops};
 use rust_i18n::t;
 
 use crate::error::Error;
 use crate::io;
+use crate::language;
 use crate::layout::{self, Layout, Size};
 use crate::model::Options;
 use crate::render::{Background, Source, render, render_preview};
+use crate::settings::{self, Locations, Store};
 use crate::update::{self, InstallError, Updater};
 
 /// Size of the window when it opens: just high enough for the whole side panel.
@@ -52,6 +54,12 @@ struct PreviewKey {
     options: Options,
     scale: f64,
 }
+
+/// The theme choices as the settings file names them.
+const THEMES: [(ThemePreference, &str); 3] =
+    [(ThemePreference::System, "system"), (ThemePreference::Light, "light"), (ThemePreference::Dark, "dark")];
+/// Following the system, for the theme and the language.
+const SYSTEM: &str = "system";
 
 /// Where copied images go: the system clipboard, unless a test replaces it.
 type Clipboard = Arc<dyn Fn(RgbaImage) -> Result<(), String> + Send + Sync>;
@@ -148,6 +156,11 @@ pub struct App {
     pub(crate) installed_update: Option<String>,
 
     pub(crate) settings_open: bool,
+    /// Where the theme and language are kept. Set by `keep_settings`, which
+    /// the program calls at every start; tests that don't call it save nothing.
+    settings: Option<Store>,
+    /// The language chosen in the settings; `None` follows the system's.
+    pub(crate) language: Option<&'static str>,
 }
 
 impl App {
@@ -183,6 +196,78 @@ impl App {
             check_result: None,
             installed_update: None,
             settings_open: false,
+            settings: None,
+            language: None,
+        }
+    }
+
+    /// Uses the theme and language saved in the settings file, and keeps them
+    /// there from now on. A file that cannot be read is left as it is: a
+    /// notice says so, and nothing is saved this time.
+    pub fn keep_settings(&mut self, locations: Locations) {
+        let store = match Store::open(locations) {
+            Ok(store) => store,
+            Err(error) => {
+                let lines = vec![error.to_string(), t!("TBCombine uses the default settings and leaves the file as it is.").into_owned()];
+                self.notice = Some(Notice::new(t!("Could not read the settings"), lines));
+                return;
+            }
+        };
+        let saved_theme = store.get(settings::THEME).and_then(|name| THEMES.iter().find(|(_, known)| *known == name));
+        if let Some((theme, _)) = saved_theme {
+            self.ctx.set_theme(*theme);
+        }
+        // Otherwise the system's, which the program has set already.
+        if let Some(code) = store.get(settings::LANGUAGE).and_then(language::find) {
+            language::set(code);
+            self.language = Some(code);
+        }
+        self.settings = Some(store);
+    }
+
+    /// System, Light or Dark, from now on and at the next start.
+    pub(crate) fn choose_theme(&mut self, theme: ThemePreference) {
+        self.ctx.set_theme(theme);
+        let name = THEMES.iter().find(|(known, _)| *known == theme).map_or(SYSTEM, |(_, name)| name);
+        self.remember(settings::THEME, name);
+    }
+
+    /// A language from `language::LANGUAGES`, or `None` for the system's.
+    pub(crate) fn choose_language(&mut self, code: Option<&'static str>) {
+        match code {
+            Some(code) => language::set(code),
+            None => language::use_system_language(),
+        }
+        self.language = code;
+        self.remember(settings::LANGUAGE, code.unwrap_or(SYSTEM));
+    }
+
+    fn remember(&mut self, key: &str, value: &str) {
+        let Some(store) = &mut self.settings else { return };
+        if let Err(error) = store.set(key, value) {
+            self.notice = Some(Notice::new(t!("Could not save the settings"), vec![error.to_string()]));
+        }
+    }
+
+    /// The settings file in use, which may not exist yet; `None` when nothing
+    /// is saved.
+    pub fn settings_file(&self) -> Option<&Path> {
+        self.settings.as_ref().map(Store::path)
+    }
+
+    pub(crate) fn is_portable(&self) -> bool {
+        self.settings.as_ref().is_some_and(Store::is_portable)
+    }
+
+    pub(crate) fn portable_available(&self) -> bool {
+        self.settings.as_ref().is_some_and(Store::portable_available)
+    }
+
+    /// Moves the settings file next to the program, or back.
+    pub(crate) fn set_portable(&mut self, portable: bool) {
+        let Some(store) = &mut self.settings else { return };
+        if let Err(error) = store.set_portable(portable) {
+            self.notice = Some(Notice::new(t!("Could not change portable mode"), vec![error.to_string()]));
         }
     }
 

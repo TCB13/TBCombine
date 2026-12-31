@@ -10,10 +10,11 @@ use std::time::{Duration, Instant};
 use eframe::egui::{CursorIcon, DroppedFile, Event, Key, Modifiers, Rect, Shape, Theme, ThemePreference, pos2, vec2};
 use egui_kittest::Harness;
 use image::{ImageFormat, Rgb, RgbImage};
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use tbcombine::app::{App, WINDOW_SIZE};
 use tbcombine::io::load;
 use tbcombine::model::{Mode, Options, Sizing};
+use tbcombine::settings::{FILE_NAME, Locations};
 
 #[derive(Debug)]
 struct Dropped(PathBuf);
@@ -453,7 +454,7 @@ fn lists_keep_their_size_when_opened() {
     open_list_in_place(&mut harness, "Set to first photo size", Some("Reference"));
     open_list_in_place(&mut harness, "Automatic (PNG)", Some("Keep PNG transparency"));
     click(&mut harness, "Settings");
-    open_list_in_place(&mut harness, "English", Some("Updates"));
+    open_list_in_place(&mut harness, "System", Some("Portable mode"));
 }
 
 #[test]
@@ -464,7 +465,10 @@ fn the_settings_switch_between_light_and_dark() {
     click(&mut harness, "Settings");
     harness.get_by_label("TBCombine");
     harness.get_by_label("Combine several images into one");
-    harness.get_by_value("English");
+    harness.get_by_value("System");
+    // Tests make their App without a settings file.
+    harness.get_by_label("Settings are not saved.");
+    assert!(harness.get_by_label("Portable mode").accesskit_node().is_disabled());
     screenshot(&mut harness, "17-settings.png");
     // Shortcuts wait while it is open.
     harness.key_press(Key::Delete);
@@ -486,6 +490,88 @@ fn the_settings_switch_between_light_and_dark() {
     click(&mut harness, "Close");
     assert!(harness.query_by_label("Combine several images into one").is_none(), "closed");
     assert_eq!(harness.get_by_label("Save / Export").rect(), save, "nothing moved");
+}
+
+/// Settings in a temporary folder: `config/tbcombine-settings.ini`, or
+/// `program/tbcombine-settings.ini` in portable mode.
+fn temporary_settings() -> (tempfile::TempDir, Locations) {
+    let root = tempfile::tempdir().unwrap();
+    let local = root.path().join("config").join(FILE_NAME);
+    let portable = root.path().join("program").join(FILE_NAME);
+    (root, Locations { local, portable: Some(portable) })
+}
+
+/// The app, keeping its settings at `locations` as the program does.
+fn open_keeping(locations: &Locations) -> Harness<'static, App> {
+    let mut harness = open();
+    harness.state_mut().keep_settings(locations.clone());
+    settle(&mut harness);
+    harness
+}
+
+fn saved(path: &Path) -> String {
+    std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+#[test]
+fn the_theme_is_kept_for_the_next_start() {
+    let (_root, locations) = temporary_settings();
+    let mut harness = open_keeping(&locations);
+    click(&mut harness, "Settings");
+    assert_eq!(harness.state().settings_file(), Some(locations.local.as_path()));
+    assert!(harness.query_by_label(&locations.local.display().to_string()).is_none(), "the path is not shown");
+    assert!(harness.query_by_label("Settings are not saved.").is_none());
+    click(&mut harness, "Light");
+    assert!(saved(&locations.local).contains("theme=light"), "{}", saved(&locations.local));
+    screenshot(&mut harness, "19-settings-kept.png");
+    drop(harness);
+
+    let mut harness = open_keeping(&locations);
+    assert_eq!(harness.ctx.options(|o| o.theme_preference), ThemePreference::Light);
+    assert!(!elegance::Theme::current(&harness.ctx).palette.is_dark);
+    click(&mut harness, "Settings");
+    click(&mut harness, "System");
+    assert!(saved(&locations.local).contains("theme=system"));
+}
+
+#[test]
+fn portable_mode_moves_the_settings_next_to_the_program() {
+    let (_root, locations) = temporary_settings();
+    let portable = locations.portable.clone().unwrap();
+    let mut harness = open_keeping(&locations);
+    click(&mut harness, "Settings");
+    click(&mut harness, "Light");
+    assert!(locations.local.is_file());
+    click(&mut harness, "Portable mode");
+    assert!(portable.is_file() && !locations.local.exists(), "moved next to the program");
+    assert_eq!(harness.state().settings_file(), Some(portable.as_path()));
+    drop(harness);
+
+    // Found there at the next start, before the user's file, and moved back.
+    let mut harness = open_keeping(&locations);
+    assert_eq!(harness.state().settings_file(), Some(portable.as_path()));
+    assert_eq!(harness.ctx.options(|o| o.theme_preference), ThemePreference::Light);
+    click(&mut harness, "Settings");
+    click(&mut harness, "Portable mode");
+    assert!(!portable.exists() && locations.local.is_file(), "moved back");
+    assert!(saved(&locations.local).contains("theme=light"));
+    assert!(saved(&locations.local).contains("portablemode=false"));
+}
+
+#[test]
+fn an_unreadable_settings_file_is_left_alone() {
+    let (_root, locations) = temporary_settings();
+    // A folder where the file should be cannot be read as one.
+    std::fs::create_dir_all(&locations.local).unwrap();
+    let mut harness = open_keeping(&locations);
+    harness.get_by_label("Could not read the settings");
+    harness.get_by_label("TBCombine uses the default settings and leaves the file as it is.");
+    screenshot(&mut harness, "20-settings-unreadable.png");
+    click(&mut harness, "OK");
+    click(&mut harness, "Settings");
+    harness.get_by_label("Settings are not saved.");
+    click(&mut harness, "Light");
+    assert!(locations.local.is_dir(), "left as it was");
 }
 
 #[test]

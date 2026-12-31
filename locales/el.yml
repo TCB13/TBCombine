@@ -136,3 +136,13 @@
 "TBCombine %{version} is the latest version.": "Το TBCombine %{version} είναι η πιο πρόσφατη έκδοση."
 "Could not check for updates: %{reason}": "Δεν ήταν δυνατός ο έλεγχος για ενημερώσεις: %{reason}"
 "Close": "Κλείσιμο"
+
+# Settings: portable mode and messages
+"Portable mode": "Φορητή λειτουργία"
+"Keeps the settings in a file next to the program, so they go wherever it goes.": "Αποθηκεύει τις ρυθμίσεις σε αρχείο δίπλα στο πρόγραμμα, ώστε να το ακολουθούν παντού."
+"Not available when TBCombine is installed in Applications": "Δεν είναι διαθέσιμο όταν το TBCombine είναι εγκατεστημένο στις Εφαρμογές"
+"Settings are not saved.": "Οι ρυθμίσεις δεν αποθηκεύονται."
+"Could not read the settings": "Δεν ήταν δυνατή η ανάγνωση των ρυθμίσεων"
+"TBCombine uses the default settings and leaves the file as it is.": "Το TBCombine χρησιμοποιεί τις προεπιλεγμένες ρυθμίσεις και δεν αλλάζει το αρχείο."
+"Could not save the settings": "Δεν ήταν δυνατή η αποθήκευση των ρυθμίσεων"
+"Could not change portable mode": "Δεν ήταν δυνατή η αλλαγή της φορητής λειτουργίας"

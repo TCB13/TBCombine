@@ -45,8 +45,9 @@ On Linux, unpack the `.tar.gz` and run `sh install.sh` inside it to install TBCo
 - One click to set every option back to its default
 - Photos taken with a rotated camera are turned upright automatically
 - Your original files are never changed, unless you choose to save over one of them
-- Light and dark appearance, following your system's setting, or chosen in the settings (the gear at the bottom right)
+- Light and dark appearance, following your system's setting, or chosen in the settings (the gear at the bottom right) and kept for the next time
 - In English, Portuguese, Spanish, French, Italian, German and Greek: your system's language when TBCombine has it, or any of them from the settings
+- A portable mode that keeps the settings next to the program
 
 ## Formats
 
@@ -73,7 +74,19 @@ By default, the result is saved in the most common format among the images you a
 | Zoom the preview | Ctrl+scroll (Cmd+scroll on macOS) |
 | Move around the zoomed preview | Drag it |
 
-Settings are not kept: the app starts with the default options, and your system's appearance and language, every time.
+## Settings
+
+The appearance and language you choose in the settings (the gear at the bottom right) are kept for the next time. They are saved in `tbcombine-settings.ini`, in this folder:
+
+| System | Folder |
+|---|---|
+| Windows | `%LOCALAPPDATA%\TBCombine` |
+| macOS | `~/Library/Preferences/TBCombine` |
+| Linux | `~/.config/TBCombine` |
+
+With **Portable mode** ticked, the file is next to the program instead (on macOS, next to `TBCombine.app`), so the settings go wherever the program goes, a USB drive for example. Whenever that file is there, it is the one used. Portable mode is not available when the Mac app is installed in Applications.
+
+The options on the right start from their defaults every time.
 
 ## Build from source
 
@@ -81,7 +94,7 @@ Settings are not kept: the app starts with the default options, and your system'
 2. Run `cargo build --release` in the project folder
 3. The program is `target/release/TBCombine` (`TBCombine.exe` on Windows)
 
-To package it (the version in the zip names uses dashes, as in `TBCombine-1-1-0-Win-x64.zip`):
+To package it (the version in the zip names uses dashes, as in `TBCombine-1-2-0-Win-x64.zip`):
 
 - **Windows**: `powershell -ExecutionPolicy Bypass -File packaging\windows\package.ps1` makes `target\release\TBCombine-<version>-Win-x64.zip`. Add `-Arch arm64` for ARM, or `-Arch all` for both. ARM needs `rustup target add aarch64-pc-windows-msvc` and the "MSVC ARM64 build tools" from the Visual Studio Installer
 - **macOS**: `sh packaging/macos/make-app.sh` makes `target/release/TBCombine.app` and `target/release/TBCombine-<version>-macOS.zip`. With `UNIVERSAL=1` it makes one app for Apple silicon and Intel Macs (needs `rustup target add aarch64-apple-darwin x86_64-apple-darwin`)

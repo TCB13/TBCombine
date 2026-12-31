@@ -33,10 +33,20 @@ pub fn choose<S: AsRef<str>>(preferred: impl IntoIterator<Item = S>) -> &'static
     "en"
 }
 
-/// Uses the system's language, if TBCombine has it. The program calls this at
-/// start; tests keep English.
+/// The system's language, if TBCombine has it, otherwise English.
+pub fn system() -> &'static str {
+    choose(sys_locale::get_locales())
+}
+
+/// Uses the system's language. The program calls this at start, before the
+/// saved settings; tests keep English.
 pub fn use_system_language() {
-    set(choose(sys_locale::get_locales()));
+    set(system());
+}
+
+/// The code in `LANGUAGES` that is `code`, as read from the settings file.
+pub fn find(code: &str) -> Option<&'static str> {
+    LANGUAGES.iter().map(|(known, _)| *known).find(|known| *known == code)
 }
 
 /// Changes the language of every text shown from now on.

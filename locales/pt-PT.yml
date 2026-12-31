@@ -136,3 +136,13 @@
 "TBCombine %{version} is the latest version.": "O TBCombine %{version} é a versão mais recente."
 "Could not check for updates: %{reason}": "Não foi possível procurar atualizações: %{reason}"
 "Close": "Fechar"
+
+# Settings: portable mode and messages
+"Portable mode": "Modo portátil"
+"Keeps the settings in a file next to the program, so they go wherever it goes.": "Guarda as definições num ficheiro junto ao programa, para que o acompanhem para onde for."
+"Not available when TBCombine is installed in Applications": "Indisponível quando o TBCombine está instalado em Aplicações"
+"Settings are not saved.": "As definições não são guardadas."
+"Could not read the settings": "Não foi possível ler as definições"
+"TBCombine uses the default settings and leaves the file as it is.": "O TBCombine usa as definições predefinidas e não altera o ficheiro."
+"Could not save the settings": "Não foi possível guardar as definições"
+"Could not change portable mode": "Não foi possível mudar o modo portátil"

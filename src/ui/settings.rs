@@ -1,6 +1,7 @@
 //! The settings window, opened from the gear at the right of the status bar:
-//! the app's name, then theme, language and updates. Nothing is kept for the
-//! next start.
+//! the app's name, then theme, language, where they are kept (portable mode)
+//! and updates. The theme and language are kept for the next start
+//! (`crate::settings`).
 
 use std::borrow::Cow;
 use std::f32::consts::TAU;
@@ -9,12 +10,12 @@ use eframe::egui::{
     self, Color32, ColorImage, FontId, Grid, Label, Pos2, Sense, Shape, Stroke, StrokeKind, TextureHandle,
     TextureOptions, ThemePreference, Ui, Vec2, WidgetInfo,
 };
-use elegance::{Accent, Button, Modal, SegmentedControl, Select, Theme};
+use elegance::{Accent, Button, Checkbox, Modal, SegmentedControl, Select, Theme};
 use rust_i18n::t;
 
 use crate::VERSION;
 use crate::app::{App, CheckResult, UpdateState};
-use crate::language::{self, LANGUAGES};
+use crate::language::LANGUAGES;
 
 /// Drawn from `assets/icon.svg` by `tools/icons`.
 const LOGO: &[u8] = include_bytes!("../../assets/icon-256.png");
@@ -44,8 +45,9 @@ impl App {
                 header(ui);
                 ui.add_space(14.0);
                 Grid::new("settings").num_columns(2).min_col_width(LABEL_WIDTH).spacing([12.0, 12.0]).show(ui, |ui| {
-                    theme_choice(ui);
-                    language_choice(ui);
+                    self.theme_choice(ui);
+                    self.language_choice(ui);
+                    self.settings_file_choice(ui);
                     self.updates(ui);
                 });
             });
@@ -125,36 +127,64 @@ fn logo(ui: &Ui) -> TextureHandle {
     texture
 }
 
-/// System (the default) follows the operating system's light or dark mode.
-fn theme_choice(ui: &mut Ui) {
-    let label = ui.label(t!("Theme"));
-    let themes = themes();
-    let current = ui.ctx().options(|o| o.theme_preference);
-    let mut index = themes.iter().position(|(theme, _)| *theme == current).unwrap_or(0);
-    let names = themes.iter().map(|(_, name)| name.clone());
-    // `fill` would reach the window's edge and widen it.
-    ui.scope(|ui| {
-        ui.set_max_width(FIELD_WIDTH);
-        if ui.add(SegmentedControl::new(&mut index, names).fill()).labelled_by(label.id).changed() {
-            ui.ctx().set_theme(themes[index].0);
+impl App {
+    /// System (the default) follows the operating system's light or dark mode.
+    fn theme_choice(&mut self, ui: &mut Ui) {
+        let label = ui.label(t!("Theme"));
+        let themes = themes();
+        let current = ui.ctx().options(|o| o.theme_preference);
+        let mut index = themes.iter().position(|(theme, _)| *theme == current).unwrap_or(0);
+        let names = themes.iter().map(|(_, name)| name.clone());
+        // `fill` would reach the window's edge and widen it.
+        let changed = ui.scope(|ui| {
+            ui.set_max_width(FIELD_WIDTH);
+            ui.add(SegmentedControl::new(&mut index, names).fill()).labelled_by(label.id).changed()
+        });
+        if changed.inner {
+            self.choose_theme(themes[index].0);
         }
-    });
-    ui.end_row();
-}
-
-/// Applies at once, to every text drawn from then on.
-fn language_choice(ui: &mut Ui) {
-    let label = ui.label(t!("Language"));
-    let mut code = language::current();
-    let list = Select::new("language", &mut code).options(LANGUAGES).width(FIELD_WIDTH);
-    let changed = ui.scope(|ui| {
-        super::steady_select(ui);
-        ui.add(list).labelled_by(label.id).changed()
-    });
-    if changed.inner {
-        language::set(code);
+        ui.end_row();
     }
-    ui.end_row();
+
+    /// System (the default) uses the system's language, if TBCombine has it.
+    /// Applies at once, to every text drawn from then on.
+    fn language_choice(&mut self, ui: &mut Ui) {
+        let label = ui.label(t!("Language"));
+        let mut choice = self.language;
+        let languages = LANGUAGES.iter().map(|(code, name)| (Some(*code), Cow::Borrowed(*name)));
+        let options = std::iter::once((None, t!("System"))).chain(languages);
+        let list = Select::new("language", &mut choice).options(options).width(FIELD_WIDTH);
+        let changed = ui.scope(|ui| {
+            super::steady_select(ui);
+            ui.add(list).labelled_by(label.id).changed()
+        });
+        if changed.inner {
+            self.choose_language(choice);
+        }
+        ui.end_row();
+    }
+
+    /// Portable mode. The file's path is not shown.
+    fn settings_file_choice(&mut self, ui: &mut Ui) {
+        ui.label(t!("Settings"));
+        ui.vertical(|ui| {
+            let mut portable = self.is_portable();
+            let checkbox = Checkbox::new(&mut portable, t!("Portable mode"));
+            let mut response = ui.add_enabled(self.portable_available(), checkbox);
+            response = response.on_hover_text(t!("Keeps the settings in a file next to the program, so they go wherever it goes."));
+            if self.settings_file().is_some() {
+                response = response.on_disabled_hover_text(t!("Not available when TBCombine is installed in Applications"));
+            }
+            if response.changed() {
+                self.set_portable(portable);
+            }
+            // Says why Portable mode is greyed out.
+            if self.settings_file().is_none() {
+                ui.add(Label::new(Theme::current(ui.ctx()).muted_text(t!("Settings are not saved."))).wrap());
+            }
+        });
+        ui.end_row();
+    }
 }
 
 /// The gear at the right end of the status bar, as high as the bar's other

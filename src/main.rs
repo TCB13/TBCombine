@@ -5,6 +5,7 @@ use eframe::egui::{IconData, ViewportBuilder};
 use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup};
 use eframe::wgpu::InstanceFlags;
 use tbcombine::app::App;
+use tbcombine::settings::Locations;
 use tbcombine::update::{self, Updater};
 
 /// Generated from `assets/icon.svg` by `tools/icons`. macOS shows the window
@@ -36,8 +37,15 @@ fn main() -> eframe::Result {
         options,
         Box::new(|cc| {
             let mut app = App::new(&cc.egui_ctx);
-            // At every start. (Tests make their App without this.)
-            match update::running_program() {
+            // At every start. (Tests make their App without these.)
+            let program = update::running_program();
+            // Before the first frame, so the window opens in the saved theme
+            // and language.
+            match Locations::of_program(program.as_deref().ok()) {
+                Some(locations) => app.keep_settings(locations),
+                None => eprintln!("No folder to keep the settings in"),
+            }
+            match program {
                 Ok(program) => app.check_for_updates(Updater::new(program)),
                 Err(error) => eprintln!("Could not check for updates: {error}"),
             }

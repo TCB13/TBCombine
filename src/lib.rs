@@ -6,6 +6,7 @@ pub mod language;
 pub mod layout;
 pub mod model;
 pub mod render;
+pub mod settings;
 mod ui;
 pub mod update;
 
