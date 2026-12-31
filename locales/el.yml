@@ -87,7 +87,6 @@
 "Output file": "Αρχείο εξόδου"
 "Output format": "Μορφή εξόδου"
 "Automatic (%{format})": "Αυτόματα (%{format})"
-"Keep PNG transparency": "Διατήρηση διαφάνειας PNG"
 "Leave empty areas transparent instead of using the background color": "Οι κενές περιοχές μένουν διάφανες αντί να πάρουν το χρώμα φόντου"
 "JPG quality": "Ποιότητα JPG"
 

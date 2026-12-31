@@ -117,7 +117,7 @@ fn dropped_images_are_combined_and_saved() {
     assert_eq!(harness.state().output_format(), ImageFormat::Png);
 
     click(&mut harness, "Image Full");
-    click(&mut harness, "Keep PNG transparency");
+    click(&mut harness, "Transparent");
     screenshot(&mut harness, "4-transparent.png");
 
     let dir = tempfile::tempdir().unwrap();
@@ -167,7 +167,7 @@ fn copy_to_clipboard_gives_the_image_that_would_be_saved() {
     harness.get_by_value("Automatic (JPG)").click();
     settle(&mut harness);
     click(&mut harness, "PNG");
-    click(&mut harness, "Keep PNG transparency");
+    click(&mut harness, "Transparent");
     click(&mut harness, "Copy to Clipboard");
     let image = copied.lock().unwrap().take().expect("an image was copied");
     assert_eq!(image.dimensions(), (2400, 5760));
@@ -342,12 +342,9 @@ fn save_is_below_the_output_options() {
         let save = harness.get_by_label("Save / Export").rect();
         assert!(save.bottom() <= height, "Save is visible at {height}: {save:?}");
         if height > 1000.0 {
-            let (format, keep, quality) = (
-                harness.get_by_label("Output format").rect(),
-                harness.get_by_label("Keep PNG transparency").rect(),
-                harness.get_by_label("JPG quality").rect(),
-            );
-            assert!(format.bottom() <= keep.top() && keep.bottom() <= quality.top() && quality.bottom() <= save.top());
+            let format = harness.get_by_label("Output format").rect();
+            let quality = harness.get_by_label("JPG quality").rect();
+            assert!(format.bottom() <= quality.top() && quality.bottom() <= save.top());
         }
         screenshot(&mut harness, &format!("12-height-{height}.png"));
     }
@@ -452,7 +449,7 @@ fn lists_keep_their_size_when_opened() {
     let mut harness = open();
     settle(&mut harness);
     open_list_in_place(&mut harness, "Set to first photo size", Some("Reference"));
-    open_list_in_place(&mut harness, "Automatic (PNG)", Some("Keep PNG transparency"));
+    open_list_in_place(&mut harness, "Automatic (PNG)", Some("JPG quality"));
     click(&mut harness, "Settings");
     open_list_in_place(&mut harness, "System", Some("Portable mode"));
 }

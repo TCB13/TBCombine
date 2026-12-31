@@ -21,7 +21,7 @@ use crate::settings::{self, Locations, Store};
 use crate::update::{self, InstallError, Updater};
 
 /// Size of the window when it opens: just high enough for the whole side panel.
-pub const WINDOW_SIZE: [f32; 2] = [1535.0, 982.0];
+pub const WINDOW_SIZE: [f32; 2] = [1535.0, 962.0];
 
 const THUMBNAIL_SIDE: u32 = 128;
 const MAX_TILE_SIDE: usize = 2048;

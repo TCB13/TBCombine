@@ -87,7 +87,6 @@
 "Output file": "Ausgabedatei"
 "Output format": "Ausgabeformat"
 "Automatic (%{format})": "Automatisch (%{format})"
-"Keep PNG transparency": "PNG-Transparenz beibehalten"
 "Leave empty areas transparent instead of using the background color": "Leere Bereiche transparent lassen, statt die Hintergrundfarbe zu verwenden"
 "JPG quality": "JPG-Qualität"
 

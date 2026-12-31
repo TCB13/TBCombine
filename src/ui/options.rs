@@ -127,13 +127,7 @@ fn general(ui: &mut Ui, options: &mut Options, layout: Option<&Layout>) {
 }
 
 /// Settings that depend on the format of the saved file.
-pub fn show_output(
-    ui: &mut Ui,
-    options: &mut Options,
-    jpeg_quality: &mut u8,
-    chosen: &mut Option<ImageFormat>,
-    automatic: ImageFormat,
-) {
+pub fn show_output(ui: &mut Ui, jpeg_quality: &mut u8, chosen: &mut Option<ImageFormat>, automatic: ImageFormat) {
     let format = chosen.unwrap_or(automatic);
     section(ui, &t!("Output file"), |ui| {
         grid(ui, "format", |ui| {
@@ -141,24 +135,19 @@ pub fn show_output(
             let mut choices = vec![(None, automatic)];
             choices.extend(FORMATS.iter().map(|f| (Some(f.0), f.1.into())));
             combo(ui, &t!("Output format"), true, chosen, choices);
-        });
-        let keep = Checkbox::new(&mut options.keep_png_transparency, t!("Keep PNG transparency"));
-        ui.add_enabled(format == ImageFormat::Png, keep)
-            .on_hover_text(t!("Leave empty areas transparent instead of using the background color"))
-            .on_disabled_hover_text(png_only());
-        grid(ui, "quality", |ui| {
             number(ui, &t!("JPG quality"), format == ImageFormat::Jpeg, jpeg_quality, 1..=100, "%");
         });
     });
 }
 
-/// "Transparent" is the same setting as "Keep PNG transparency".
+/// "Transparent" applies only to PNG.
 fn background(ui: &mut Ui, options: &mut Options, png: bool) {
     let label = ui.label(t!("Background color"));
     ui.horizontal(|ui| {
         let uses_color = !(png && options.keep_png_transparency);
         picker(ui, "background", uses_color, &mut options.background_color).labelled_by(label.id);
         ui.add_enabled(png, Checkbox::new(&mut options.keep_png_transparency, t!("Transparent")))
+            .on_hover_text(t!("Leave empty areas transparent instead of using the background color"))
             .on_disabled_hover_text(png_only());
     });
     ui.end_row();

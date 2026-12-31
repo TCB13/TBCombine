@@ -137,13 +137,7 @@ impl eframe::App for App {
                 if options::show(ui, &mut self.options, format, layout.as_ref()) {
                     self.reset_settings();
                 }
-                options::show_output(
-                    ui,
-                    &mut self.options,
-                    &mut self.jpeg_quality,
-                    &mut self.chosen_format,
-                    automatic,
-                );
+                options::show_output(ui, &mut self.jpeg_quality, &mut self.chosen_format, automatic);
             });
             ui.separator();
             let height = self.save_button(ui, frame);
