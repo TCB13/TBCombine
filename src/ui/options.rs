@@ -21,7 +21,7 @@ fn modes() -> [Named<Mode>; 3] {
 
 fn sizings() -> [Named<Sizing>; 5] {
     [
-        (Sizing::Reference, t!("Set the reference size")),
+        (Sizing::Reference, t!("Custom")),
         (Sizing::Original, t!("Maintain the original size")),
         (Sizing::First, t!("Set to first photo size")),
         (Sizing::Big, t!("Set to big photo size")),

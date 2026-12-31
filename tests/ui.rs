@@ -184,7 +184,7 @@ fn sizing_list_changes_the_canvas() {
     harness.get_by_value("Set to first photo size").click();
     settle(&mut harness);
     screenshot(&mut harness, "5-sizing-list.png");
-    click(&mut harness, "Set the reference size");
+    click(&mut harness, "Custom");
     assert_eq!(harness.state().options().sizing, Sizing::Reference);
     // 200 high: 125 + 200 + 308 + 200 + 320.
     harness.get_by_label("1153 x 200");

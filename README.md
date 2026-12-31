@@ -26,7 +26,7 @@ On Linux, unpack the `.tar.gz` and run `sh install.sh` inside it to install TBCo
 
 **Control their size**
 
-- Set an exact reference size, keep the original sizes, or match the first, biggest or smallest photo
+- Set a custom size, keep the original sizes, or match the first, biggest or smallest photo
 - Scale the result down with the resize ratio, and see the final canvas size at all times
 - In a grid, choose whether images are stretched, cropped to fill their cell or shown whole
 - Align smaller images left, center or right, and top, center or bottom

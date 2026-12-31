@@ -95,12 +95,12 @@ Threads answer through one mpsc channel, read in `App::poll`. Worker panics beco
 
 | Size option | Vertical | Horizontal | Grid |
 |---|---|---|---|
-| Set the reference size | entered width | entered height | entered width and height |
+| Custom | entered width | entered height | entered width and height |
 | Maintain the original size | each keeps its size | each keeps its size | cell = largest width x largest height |
 | Set to first / big / small photo size | first / largest / smallest width | the same with height | first photo's size / largest w x h / smallest w x h |
 
 - Photos keep their true proportions and are scaled once, straight from the original to the final size. Don't round to the ratio first: it distorts small images.
-- Resize ratio (1 to 100%) applies to photos only, never to margins, corner radius or caption size. It is off for "Set the reference size".
+- Resize ratio (1 to 100%) applies to photos only, never to margins, corner radius or caption size. It is off for "Custom".
 - Photo margins appear only between photos. The outer margin goes around everything. Sizes round to the nearest pixel, at least 1.
 
 **Fit (Grid, except original size):** Stretch; Paper Full (fill and crop, default); Image Full (show all); Image Full (No Enlargement), compared with the size after the ratio.
